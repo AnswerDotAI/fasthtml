@@ -33,7 +33,7 @@ def put(todo: Todo): return todos.update(todo), clear('current-todo')
 @rt("/todos/{id}")
 def get(id:int):
     todo = todos[id]
-    btn = Button('delete', hx_delete=f'/todos/{todo.id}', target_id=f'todo-{id}', hx_swap="outerHTML")
+    btn = Button('delete', hx_delete=f'/todos/{todo.id}', target_id=f'todo-{id}', hx_swap="outerHTML swapEmpty:true")
     return Div(Div(todo.task), btn)
 
 @rt("/todos/{id}")

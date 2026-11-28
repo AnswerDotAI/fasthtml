@@ -133,9 +133,9 @@ def rm(id:int):
 @rt
 def show(id:int):
     todo = todos[id]
-    # `hx_swap` determines how the update should occur. We use "outerHTML" to replace the entire todo `Li` element.
+    # `hx_swap` determines how the update should occur. We use "outerHTML swapEmpty:true" to replace the entire todo `Li` element even when the response only has an OOB swap.
     # `rm.to(id=todo.id)` is a shortcut for `f'/rm?id={todo.id}'`. All routes have this `to` method.
-    btn = Button('delete', hx_post=rm.to(id=todo.id), hx_target=f'#todo-{todo.id}', hx_swap="outerHTML")
+    btn = Button('delete', hx_post=rm.to(id=todo.id), hx_target=f'#todo-{todo.id}', hx_swap="outerHTML swapEmpty:true")
     # The "markdown" class is used here because that's the CSS selector we used in the JS earlier. This will trigger the JS to parse the markdown.
     # Because `class` is a reserved keyword in Python, we use `cls` instead, which FastHTML auto-converts.
     return Div(H2(todo.title), Div(todo.details, cls="markdown"), btn)

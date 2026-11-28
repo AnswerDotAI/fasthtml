@@ -66,7 +66,7 @@ def rm(id:int):
 def show(id:int):
     todo = todos[id]
     btn = Button('delete', hx_post=rm.to(id=todo.id),
-                 hx_target=f'#todo-{todo.id}', hx_swap="outerHTML")
+                 hx_target=f'#todo-{todo.id}', hx_swap="outerHTML swapEmpty:true")
     return Div(H2(todo.title), Div(todo.details, cls="marked"), btn)
 
 @patch

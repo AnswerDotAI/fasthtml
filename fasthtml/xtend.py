@@ -353,7 +353,7 @@ def sitemap_xml(app, urls, loc_base=""):
         return Urlset(*urlset, xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
 
 # %% ../nbs/api/02_xtend.ipynb #6a1990ed
-def upload_pb_attrs(id='uploadprog', htmx4=False):
+def upload_pb_attrs(id='uploadprog', htmx4=True):
     "Form attrs for an upload progress bar (htmx2) or request indicator (htmx4)"
     if htmx4: return {'hx-indicator': f'#{id}'}
     js = """{ const p=document.getElementById('%s');

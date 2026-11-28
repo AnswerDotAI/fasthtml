@@ -165,6 +165,6 @@ def sitemap_xml(app, urls, loc_base=''):
     """Add a /sitemap.xml route to the app with list of URLs"""
     ...
 
-def upload_pb_attrs(id='uploadprog', htmx4=False):
+def upload_pb_attrs(id='uploadprog', htmx4=True):
     """Form attrs for an upload progress bar (htmx2) or request indicator (htmx4)"""
     ...

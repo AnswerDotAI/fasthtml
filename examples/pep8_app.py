@@ -171,7 +171,7 @@ def post(todo: Todo):
 @app.get("/todos/{id}")
 def get_todo(id: int):
     todo = todos[id]
-    btn = fh.Button('delete', hx_delete=f'/todos/{todo.id}', target_id=f'todo-{todo.id}', hx_swap="outerHTML")
+    btn = fh.Button('delete', hx_delete=f'/todos/{todo.id}', target_id=f'todo-{todo.id}', hx_swap="outerHTML swapEmpty:true")
     # The "markdown" class is used here because that's the CSS selector we used in the JS earlier.
     # Because `class` is a reserved keyword in Python, we use `cls` instead, which FastHTML auto-converts.
     return fh.Div(fh.H2(todo.title), fh.Div(todo.details, cls="markdown"), btn)

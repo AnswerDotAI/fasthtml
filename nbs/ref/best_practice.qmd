@@ -234,9 +234,8 @@ hx_on__after_request="this.reset()"
 
 This works because:
 
-- `hx-on="event: code"` is deprecated; `hx-on-event="code"` is preferred
-- FastHTML converts `_` to `-` (so `hx_on__after_request` becomes `hx-on--after-request`)
-- `::` in HTMX can be used as a shortcut for `:htmx:`.
-- HTMX natively accepts `-` instead of `:` (so `-htmx-` works like `:htmx:`)
-- HTMX accepts e.g `after-request` as an alternative to camelCase `afterRequest`
+- `hx-on="event: code"` is old HTMX v1/v2 syntax, and camelCase names like `htmx:afterRequest` were replaced by colon-separated names like `htmx:after:request` in HTMX 4
+- FastHTML configures HTMX 4 with `metaCharacter="-"`, letting `-` stand in for `:` in attribute and event names (so `hx-on::after:request` becomes `hx-on--after-request`)
+- `::` (or `--` with `metaCharacter="-"`) is HTMX's shorthand for `:htmx:`
+- FastHTML converts `_` to `-`, so `hx_on__after_request` renders `hx-on--after-request`
 

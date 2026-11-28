@@ -1,3 +1,5 @@
+"""Session-backed toast notifications with HTMX injection for FastHTML apps."""
+
 from fastcore.xml import FT
 from fasthtml.core import FtResponse
 from fasthtml.components import *
@@ -41,11 +43,23 @@ if (!htmx.find('#fh-toast-container')) {
     }
 });'''
 
-def Toast(message: str, typ: str = "info", dismiss: bool = False, duration:int=5000):
+def Toast(
+    message: str, # Toast text
+    typ: str = "info", # Style: `'info'`, `'success'`, `'warning'`, or `'error'`
+    dismiss: bool = False, # Include a dismiss `'x'` button?
+    duration:int=5000 # Auto-remove delay in ms
+):
+    "Build a `.fh-toast.fh-toast-{typ}` `Div` that removes itself after `duration` ms."
     x_btn = Button('x', cls="fh-toast-dismiss", onclick="htmx.remove(this?.parentElement);") if dismiss else None
     return Div(Span(message), x_btn, cls=f"fh-toast fh-toast-{typ}", hx_on_transitionend=f"setTimeout(() => this?.remove(), {duration});")
 
-def add_toast(sess, message: str, typ: str = "info", dismiss: bool = False):
+def add_toast(
+    sess, # Session mapping
+    message: str, # Toast text
+    typ: str = "info", # One of `'info'`, `'success'`, `'warning'`, `'error'`
+    dismiss: bool = False # Include a dismiss `'x'` button?
+):
+    "Append `(message, typ, dismiss)` to `sess['toasts']`."
     assert typ in ("info", "success", "warning", "error"), '`typ` not in ("info", "success", "warning", "error")'
     sess.setdefault(sk, []).append((message, typ, dismiss))
 
@@ -53,9 +67,11 @@ def _toast_content(sess):
     return [Toast(msg, typ, dismiss, sess['toast_duration']) for msg, typ, dismiss in sess.pop(sk, [])]
 
 def render_toasts(sess):
+    "Drain `sess['toasts']` into an out-of-band `Div` targeting `beforeend:#fh-toast-container`."
     return Div(*_toast_content(sess), id=tcid, hx_swap_oob=f'beforeend:#{tcid}')
 
 def toast_after(resp, req, sess):
+    "FastHTML `after` hook draining queued session toasts into `req.injects` for empty, tuple, `FT`, or `FtResponse` results (uses `Partial` on HTMX 4 fragments)."
     if sk in sess and (not resp or isinstance(resp, (tuple,FT,FtResponse))):
         sess['toast_duration'] = req.app.state.toast_duration
         if req.app.htmx4:
@@ -65,7 +81,11 @@ def toast_after(resp, req, sess):
         else: res = render_toasts(sess)
         req.injects.append(res)
 
-def setup_toasts(app, duration=5000):
+def setup_toasts(
+    app, # FastHTML app instance
+    duration=5000 # Default auto-remove delay in ms
+):
+    "Store `duration` on `app.state.toast_duration`, append toast CSS/JS to `app.hdrs`, and register `toast_after` on `app.after`."
     app.state.toast_duration = duration
     app.hdrs += [Style(toast_css), Script(js)]
     app.after.append(toast_after)

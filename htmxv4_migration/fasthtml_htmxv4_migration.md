@@ -4,11 +4,11 @@ This document summarizes what you need to do to upgrade a FastHTML codebase from
 
 ## What's New
 
-FastHTML now supports htmx v4 via `htmx4=True`. Here are the key changes at the FastHTML level:
+FastHTML defaults to htmx v4 (`htmx4=True`; pass `htmx4=False` for legacy htmx v2). Here are the key changes at the FastHTML level:
 
-| Area | htmx v2 (default) | htmx v4 (`htmx4=True`) |
-|------|-------------------|------------------------|
-| **Init** | `fast_app()` or `FastHTML()` | Add `htmx4=True` |
+| Area | htmx v2 (`htmx4=False`) | htmx v4 (default) |
+|------|-------------------------|-------------------|
+| **Init** | `fast_app(htmx4=False)` or `FastHTML(htmx4=False)` | `fast_app()` or `FastHTML()` |
 | **Extensions** | `exts='ws'` | Same, auto-maps to the v4 script when htmx4=True; SSE uses `exts='sse4'` |
 | **WS attributes** | `ws_connect`, `ws_send`, `hx_ext='ws'` | `hx_ws_connect`, `hx_ws_send` (no `hx_ext`) |
 | **SSE** | `sse_connect`, `sse_swap`, `hx_ext='sse'` | `hx_sse_connect` (no `hx_ext`, no `sse_swap`) |

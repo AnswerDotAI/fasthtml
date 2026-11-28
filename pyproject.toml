@@ -7,7 +7,7 @@ name = "python-fasthtml"
 dynamic = ["version"]
 description = "The fastest way to create an HTML app"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [{name = "Jeremy Howard and contributors", email = "github@jhoward.fastmail.fm"}]
 keywords = ['nbdev', 'jupyter', 'notebook', 'python']
@@ -25,7 +25,7 @@ fasthtml = "fasthtml._modidx:d"
 fasthtml = "fasthtml.skill"
 
 [project.optional-dependencies]
-dev = ['ipython', 'lxml', 'pysym2md>=0.0.6', 'monsterui', 'PyJWT', 'fastlite']
+dev = ['ipython', 'lxml', 'monsterui', 'PyJWT', 'fastlite']
 
 
 [project.scripts]
@@ -39,11 +39,27 @@ version = {attr = "fasthtml.__version__"}
 include = ["fasthtml"]
 
 [tool.nbdev]
+to_meta = ["export"]
 allowed_metadata_keys = ['solveit']
 allowed_cell_metadata_keys = ['solveit_ai']
 jupyter_hooks = true
 custom_sidebar = false
 lib_path = "fasthtml"
+
+[tool.docs]
+exclude = ["unpublished"]
+pages = [["Get Started", "index.ipynb"], "."]
+Examples = [
+  ["Todo app (stripped role model)", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/adv_app_strip.py", "Compact idiomatic CRUD app"],
+  ["Todo list application", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/adv_app.py", "Full CRUD walkthrough with HTMX"],
+  ["Websockets application", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/basic_ws.py", "Minimal HTMX WebSockets example"],
+]
+External = [
+  ["HTMX reference", "https://raw.githubusercontent.com/bigskysoftware/htmx/master/www/content/reference.md", "Attributes, CSS classes, headers, events, extensions, JS methods, config"],
+  ["Starlette quick guide", "https://gist.githubusercontent.com/jph00/e91192e9bdc1640f5421ce3c904f2efb/raw/61a2774912414029edaf1a55b506f0e283b93c46/starlette-quick.md", "Useful Starlette features"],
+  ["Starlette full documentation", "https://gist.githubusercontent.com/jph00/809e4a4808d4510be0e3dc9565e9cbd3/raw/9b717589ca44cedc8aaf00b2b8cacef922964c0f/starlette-sml.md", "Relevant Starlette reference"],
+  ["Surreal", "https://raw.githubusercontent.com/AnswerDotAI/surreal/main/README.md", "Tiny inline JS alternative to jQuery with Locality of Behavior (`me`, `any`)"],
+]
 
 [tool.chkstyle]
 skip_paths = ["_modidx.py"]

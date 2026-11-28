@@ -63,7 +63,7 @@ def del_todo(id:int):
 def get_todo(id:int):
     todo = find_todo(id)
     btn = Button('delete', hx_delete=f'/todos/{todo.id}',
-                 target_id=tid(todo.id), hx_swap="outerHTML")
+                 target_id=tid(todo.id), hx_swap="outerHTML swapEmpty:true")
     return Div(Div(todo.title), btn)
 
 serve()

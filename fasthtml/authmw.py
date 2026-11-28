@@ -1,3 +1,5 @@
+"""HTTP Basic Authentication middleware and logout helper for FastHTML apps."""
+
 import base64, binascii, re
 from fasthtml.core import *
 from fasthtml.starlette import *
@@ -7,7 +9,12 @@ from hmac import compare_digest
 auth_hdrs = {'WWW-Authenticate': 'Basic realm="login"'}
 
 class BasicAuthMiddleware(MiddlewareBase):
-    def __init__(self, app, cb, skip=None): self.app,self.cb,self.skip = app,cb,skip or []
+    "HTTP and WebSocket Basic Auth middleware; stores authenticated user in `scope['auth']`, returning 401 (or WebSocket close 1000) on failure."
+    def __init__(self,
+        app, # Wrapped ASGI app
+        cb, # `cb(user, pwd)` verification predicate
+        skip=None # Regex path patterns (anchored with `$`) exempt from auth
+    ): self.app,self.cb,self.skip = app,cb,skip or []
 
     async def _resp(self, scope, receive, send, resp):
         await (send({"type": "websocket.close", "code": 1000}) if scope["type"]=="websocket" else resp(scope, receive, send))
@@ -34,7 +41,12 @@ class BasicAuthMiddleware(MiddlewareBase):
         user, _, pwd = decoded.partition(":")
         if self.cb(user,pwd): return user
 
-def user_pwd_auth(lookup=None, skip=None, **kwargs):
+def user_pwd_auth(
+    lookup=None, # `lookup(user, pwd)` callable, or username->password mapping
+    skip=None, # Regex path patterns (anchored with `$`) exempt from auth
+    **kwargs # Additional `user=password` pairs (merged with mapping `lookup`)
+):
+    "Return a Starlette `Middleware(BasicAuthMiddleware, ...)` using `hmac.compare_digest` for mapping/kwarg lookups; rejects empty credentials and `'logout'`."
     if isinstance(lookup,Mapping): kwargs = lookup | kwargs
     def cb(u,p):
         if u=='logout' or not u or not p: return
@@ -43,4 +55,5 @@ def user_pwd_auth(lookup=None, skip=None, **kwargs):
     return Middleware(BasicAuthMiddleware, cb=cb, skip=skip)
 
 def basic_logout(request):
+    "Return `{scheme}://logout:logout@{host}/` to overwrite browser-cached Basic Auth credentials with the rejected `'logout'` user."
     return f'{request.url.scheme}://logout:logout@{request.headers["host"]}/'

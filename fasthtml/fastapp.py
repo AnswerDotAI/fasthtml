@@ -44,7 +44,8 @@ def fast_app(
         pico:Optional[bool]=None, # Include PicoCSS header?
         surreal:Optional[bool]=True, # Include surreal.js/scope headers?
         htmx:Optional[bool]=True, # Include HTMX header?
-        htmx4:Optional[bool]=False,
+        htmx4:Optional[bool]=True, # Use HTMX 4? (False for legacy HTMX 2)
+        htmx_cfg:Optional[dict]=None, # Overrides for HTMX 4 htmx-config meta tag
         exts:Optional[list|str]=None, # HTMX extension names to include
         canonical:bool=True, # Automatically include canonical link?
         secret_key:Optional[str]=None, # Signing key for sessions
@@ -63,7 +64,9 @@ def fast_app(
         body_wrap:callable=noop_body, # FT wrapper for body contents
         nb_hdrs:bool=False, # If in notebook include headers inject headers in notebook DOM?
         **kwargs):
-    "Create a FastHTML or FastHTMLWithLiveReload app."
+    """Create a FastHTML or FastHTMLWithLiveReload app, returning `(app, app.route)` when `db_file` is `None`.
+
+    When `db_file` is given, opens it with `fastlite.database`, creates or migrates tables from `tbls` or kwargs (dict-valued kwargs create one table each; column-type kwargs create a single `items` table with `render` bound as `dc.__ft__`), and returns `(app, rt, tbl, dc)` for one table or `(app, rt, (tbl1, dc1), ...)` for multiple."""
     from .pico import picolink
     h = (picolink,) if pico or (pico is None and default_hdrs) else ()
     if hdrs: h += tuple(hdrs)
@@ -71,7 +74,7 @@ def fast_app(
     app = _app_factory(hdrs=h, ftrs=ftrs, before=before, middleware=middleware, live=live, debug=debug, title=title, routes=routes, exception_handlers=exception_handlers,
                   on_startup=on_startup, on_shutdown=on_shutdown, lifespan=lifespan, default_hdrs=default_hdrs, secret_key=secret_key, canonical=canonical,
                   session_cookie=session_cookie, max_age=max_age, sess_path=sess_path, same_site=same_site, sess_https_only=sess_https_only,
-                  sess_domain=sess_domain, key_fname=key_fname, exts=exts, surreal=surreal, htmx=htmx, htmx4=htmx4, htmlkw=htmlkw,
+                  sess_domain=sess_domain, key_fname=key_fname, exts=exts, surreal=surreal, htmx=htmx, htmx4=htmx4, htmx_cfg=htmx_cfg, htmlkw=htmlkw,
                   reload_attempts=reload_attempts, reload_interval=reload_interval, body_wrap=body_wrap, nb_hdrs=nb_hdrs, **(bodykw or {}))
     app.static_route_exts(static_path=static_path)
     if not db_file: return app,app.route

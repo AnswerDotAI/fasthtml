@@ -1,7 +1,5 @@
 project:
   type: website
-  pre-render: 
-    - pysym2md --output-file apilist.txt fasthtml
   resources: 
     - "*.txt"
   preview:
@@ -16,7 +14,6 @@ format:
     css: styles.css
     include-after-body: fix-commonmark.html
     toc: true
-    keep-md: true
     canonical-url: true
   commonmark: default
 
@@ -46,12 +43,5 @@ website:
         aria-label: Fast.ai Twitter
   sidebar:
     style: floating
-    contents:
-      - text: "Get Started"
-        href: index.ipynb
-      - auto: tutorials
-      - auto: explains
-      - auto: ref
-      - auto: api
 
-metadata-files: [nbdev.yml]
+metadata-files: [nbdev.yml, sidebar.yml]
