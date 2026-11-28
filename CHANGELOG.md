@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.0
+
+### New Features
+
+- Default to HTMX 4 with configurable `htmx_cfg` ([#970](https://github.com/AnswerDotAI/fasthtml/issues/970))
+
+
 ## 0.14.31
 
 ### Bugs Squashed
