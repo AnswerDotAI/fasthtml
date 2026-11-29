@@ -32,9 +32,7 @@ async def live_reload_ws(websocket):
 
 class FastHTMLWithLiveReload(FastHTML):
     """
-    `FastHTMLWithLiveReload` enables live reloading.
-    This means that any code changes saved on the server will automatically
-    trigger a reload of both the server and browser window.
+    `FastHTMLWithLiveReload` enables live reloading. This means that any code changes saved on the server will automatically trigger a reload of both the server and browser window.
 
     How does it work?
       - a websocket is created at `/live-reload`
