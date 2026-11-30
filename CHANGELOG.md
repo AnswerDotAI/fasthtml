@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.1
+
+### New Features
+
+- Add HTMX4 partial verb helpers and element target inference; migrate examples, clear, `run_js`, and toaster from `hx_swap_oob` ([#971](https://github.com/AnswerDotAI/fasthtml/issues/971))
+
+
 ## 0.15.0
 
 ### New Features
