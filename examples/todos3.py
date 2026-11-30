@@ -18,7 +18,7 @@ def get():
 
 @rt("/")
 def post(todo:Todo):
-    return todos.insert(todo), Input(id="new-task", name="task", placeholder="New Todo", hx_swap_oob='true')
+    return todos.insert(todo), Partial(Input(id="new-task", name="task", placeholder="New Todo"))
 
 @rt("/edit/{id}")
 def get(id:int):
@@ -33,13 +33,13 @@ def put(todo: Todo): return todos.update(todo), clear('current-todo')
 @rt("/todos/{id}")
 def get(id:int):
     todo = todos[id]
-    btn = Button('delete', hx_delete=f'/todos/{todo.id}', target_id=f'todo-{id}', hx_swap="outerHTML swapEmpty:true")
+    btn = Button('delete', hx_delete=f'/todos/{todo.id}')
     return Div(Div(todo.task), btn)
 
 @rt("/todos/{id}")
 def delete(id:int):
     todos.delete(id)
-    return clear('current-todo')
+    return Delete(f'#todo-{id}'), clear('current-todo')
 
 serve()
 

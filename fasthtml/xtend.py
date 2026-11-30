@@ -163,7 +163,7 @@ def run_js(js, id=None, **kw):
     "Run `js` script, auto-generating `id` based on name of caller if needed, and js-escaping any `kw` params"
     if not id: id = sys._getframe(1).f_code.co_name
     kw = {k:dumps(v) for k,v in kw.items()}
-    return Script(js.format(**kw), id=id, hx_swap_oob='true')
+    return Append('body', Script(js.format(**kw), id=id))
 
 # %% ../nbs/api/02_xtend.ipynb #365f57a8
 def HtmxOn(eventname:str, code:str):
@@ -241,7 +241,9 @@ def Favicon(light_icon, dark_icon):
             Link(rel='icon', type='image/x-ico', href=dark_icon, media='(prefers-color-scheme: dark)'))
 
 # %% ../nbs/api/02_xtend.ipynb #50444181
-def clear(id): return Div(hx_swap_oob='innerHTML', id=id)
+def clear(id):
+    "Return an HTMX4 partial clearing the inner HTML of `id`."
+    return Clear(id if isinstance(id, FT) or hasattr(id, '__ft__') or str(id).startswith(('#','.','[')) else f'#{id}')
 
 # %% ../nbs/api/02_xtend.ipynb #f46160fb
 sid_scr = Script("""

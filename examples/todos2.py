@@ -19,7 +19,7 @@ TODO_LIST = [TodoItem(id=0, title="Start writing todo list", done=True),
 
 app, rt = fast_app()
 
-def mk_input(**kw): return Input(id="new-title", name="title", placeholder="New Todo", **kw)
+def mk_input(): return Input(id="new-title", name="title", placeholder="New Todo")
 
 @app.get("/")
 def get_todos(req):
@@ -34,9 +34,9 @@ def get_todos(req):
 def add_item(todo:TodoItem):
     todo.id = len(TODO_LIST)+1
     TODO_LIST.append(todo)
-    return todo, mk_input(hx_swap_oob='true')
+    return todo, Partial(mk_input())
 
-def clr_details(): return Div(hx_swap_oob='innerHTML', id=id_curr)
+def clr_details(): return Clear(f'#{id_curr}')
 def find_todo(id): return next(o for o in TODO_LIST if o.id==id)
 
 @app.get("/edit/{id}")
@@ -57,13 +57,12 @@ def update(todo: TodoItem):
 @app.delete("/todos/{id}")
 def del_todo(id:int):
     TODO_LIST.remove(find_todo(id))
-    return clr_details()
+    return Delete(f'#{tid(id)}'), clr_details()
 
 @app.get("/todos/{id}")
 def get_todo(id:int):
     todo = find_todo(id)
-    btn = Button('delete', hx_delete=f'/todos/{todo.id}',
-                 target_id=tid(todo.id), hx_swap="outerHTML swapEmpty:true")
+    btn = Button('delete', hx_delete=f'/todos/{todo.id}')
     return Div(Div(todo.title), btn)
 
 serve()

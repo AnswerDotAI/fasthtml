@@ -122,6 +122,7 @@ def Favicon(light_icon, dark_icon):
     ...
 
 def clear(id):
+    """Return an HTMX4 partial clearing the inner HTML of `id`."""
     ...
 sid_scr = Script('\nfunction uuid() {\n    return [...crypto.getRandomValues(new Uint8Array(10))].map(b=>b.toString(36)).join(\'\');\n}\nsessionStorage.setItem("sid", sessionStorage.getItem("sid") || uuid());\n\nfunction addSid(url, sid) {\n    const u = new URL(url, window.location.origin);\n    u.searchParams.set(\'sid\', sid);\n    return u.pathname + u.search;\n}\n                 \nconst mc = htmx.config?.metaCharacter || \':\';\n\nhtmx.on("htmx:configRequest",  (e) => { const sid = sessionStorage.getItem("sid"); if (sid) e.detail.path = addSid(e.detail.path, sid); }); // htmx v2\nhtmx.on(`htmx${mc}config${mc}request`, (e) => { const sid = sessionStorage.getItem("sid"); if (sid) e.detail.ctx.request.action = addSid(e.detail.ctx.request.action, sid); }); // htmx v4\n')
 

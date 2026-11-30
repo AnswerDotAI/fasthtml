@@ -13,7 +13,7 @@ def home():
 
 async def ws(msg:str):
     msgs.append(msg)
-    await send(Ul(*[Li(m) for m in msgs], id='msg-list', hx_swap_oob='true'))
+    await send(Partial(Ul(*[Li(m) for m in msgs], id='msg-list')))
 
 send = app.setup_ws(ws)
 

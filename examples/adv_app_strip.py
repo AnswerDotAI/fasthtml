@@ -44,7 +44,7 @@ def logout(sess):
     del sess['auth']
     return login_redir
 
-def clr_details(): return Div(hx_swap_oob='innerHTML', id='current-todo')
+def clr_details(): return Clear('#current-todo')
 
 @rt
 def update(todo: Todo): return todos.update(todo), clr_details()
@@ -60,13 +60,12 @@ def edit(id:int):
 @rt
 def rm(id:int):
     todos.delete(id)
-    return clr_details()
+    return Delete(f'#todo-{id}'), clr_details()
 
 @rt
 def show(id:int):
     todo = todos[id]
-    btn = Button('delete', hx_post=rm.to(id=todo.id),
-                 hx_target=f'#todo-{todo.id}', hx_swap="outerHTML swapEmpty:true")
+    btn = Button('delete', hx_post=rm.to(id=todo.id))
     return Div(H2(todo.title), Div(todo.details, cls="marked"), btn)
 
 @patch
@@ -79,7 +78,7 @@ def __ft__(self:Todo):
 
 @rt
 def create(todo:Todo):
-    new_inp =  Input(id="new-title", name="title", placeholder="New Todo", hx_swap_oob='true')
+    new_inp = Partial(Input(id="new-title", name="title", placeholder="New Todo"))
     return todos.insert(todo), new_inp
 
 @rt

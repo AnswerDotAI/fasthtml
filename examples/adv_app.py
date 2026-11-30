@@ -99,9 +99,8 @@ def logout(sess):
     del sess['auth']
     return login_redir
 
-# Refactoring components in FastHTML is as simple as creating Python functions. The `clr_details` function creates a Div with specific HTMX attributes.
-# `hx_swap_oob='innerHTML'` tells HTMX to swap the inner HTML of the target element out-of-band, meaning it will update this element regardless of where the HTMX request originated from. This returned div is empty, so it will clear the details view.
-def clr_details(): return Div(hx_swap_oob='innerHTML', id='current-todo')
+# Refactoring components in FastHTML is as simple as creating Python functions. `Clear` emits an empty `<hx-partial>` that clears the target element's inner HTML.
+def clr_details(): return Clear('#current-todo')
 
 # Dataclasses, dicts, namedtuples, TypedDicts, and custom classes are automatically instantiated from form data.
 # In this case, the `Todo` class is a flexiblass (a subclass of dataclass), so the handler will be passed all the field names of it.
@@ -126,16 +125,15 @@ def edit(id:int):
 def rm(id:int):
     # `delete` removes the item with the given primary key.
     todos.delete(id)
-    # Returning `clr_details()` ensures the details view is cleared after deletion, leveraging HTMX's out-of-band swap feature.
-    # Note that we are not returning *any* FT component that doesn't have an "OOB" swap, so the target element inner HTML is simply deleted.
-    return clr_details()
+    # Returning partials removes the todo item and clears the details view in one response.
+    # Because a partials-only response skips the primary swap, the delete button needs no `hx_target` or `hx_swap`.
+    return Delete(f'#todo-{id}'), clr_details()
 
 @rt
 def show(id:int):
     todo = todos[id]
-    # `hx_swap` determines how the update should occur. We use "outerHTML swapEmpty:true" to replace the entire todo `Li` element even when the response only has an OOB swap.
     # `rm.to(id=todo.id)` is a shortcut for `f'/rm?id={todo.id}'`. All routes have this `to` method.
-    btn = Button('delete', hx_post=rm.to(id=todo.id), hx_target=f'#todo-{todo.id}', hx_swap="outerHTML swapEmpty:true")
+    btn = Button('delete', hx_post=rm.to(id=todo.id))
     # The "markdown" class is used here because that's the CSS selector we used in the JS earlier. This will trigger the JS to parse the markdown.
     # Because `class` is a reserved keyword in Python, we use `cls` instead, which FastHTML auto-converts.
     return Div(H2(todo.title), Div(todo.details, cls="markdown"), btn)
@@ -157,8 +155,8 @@ def __ft__(self:Todo):
 
 @rt
 def create(todo:Todo):
-    # `hx_swap_oob='true'` tells HTMX to perform an out-of-band swap, updating this element wherever it appears. This is used to clear the input field after adding the new todo.
-    new_inp =  Input(id="new-title", name="title", placeholder="New Todo", hx_swap_oob='true')
+    # `Partial(el)` wraps an element that has an `id` in an `<hx-partial>` replacing `#new-title` (`outerHTML`), resetting the input after adding the todo.
+    new_inp = Partial(Input(id="new-title", name="title", placeholder="New Todo"))
     # `insert` returns the inserted todo, which is appended to the list start, because we used `hx_swap='afterbegin'` when creating the form.
     return todos.insert(todo), new_inp
 

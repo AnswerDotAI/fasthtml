@@ -36,8 +36,8 @@ def __ft__(self:Todo):
     dt = '✅ ' if self.done else ''
     return Li(dt, show, ' | ', edit, Hidden(id="id", value=self.id), id=tid(self.id))
 
-def mk_input(**kw): return Input(id="new-title", name="title", placeholder="New Todo", **kw)
-def clr_details(): return Div(hx_swap_oob='innerHTML', id=id_curr)
+def mk_input(): return Input(id="new-title", name="title", placeholder="New Todo")
+def clr_details(): return Clear(f'#{id_curr}')
 
 @rt("/")
 def get(request, auth):
@@ -51,11 +51,11 @@ def get(request, auth):
 @rt("/todos/{id}")
 def delete(id:int):
     todos.delete(id)
-    return clr_details()
+    return Delete(f'#{tid(id)}'), clr_details()
 
 @rt("/")
 def post(todo:Todo):
-    return todos.insert(todo), mk_input(hx_swap_oob='true')
+    return todos.insert(todo), Partial(mk_input())
 
 @rt("/edit/{id}")
 def get(id:int):
@@ -71,8 +71,7 @@ def put(todo: Todo):
 @rt("/todos/{id}")
 def get(id:int):
     todo = todos[id]
-    btn = Button('delete', hx_delete=f'/todos/{todo.id}',
-                 target_id=tid(todo.id), hx_swap="outerHTML swapEmpty:true")
+    btn = Button('delete', hx_delete=f'/todos/{todo.id}')
     return Div(Div(todo.title), btn)
 
 serve()

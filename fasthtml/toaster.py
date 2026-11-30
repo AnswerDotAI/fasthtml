@@ -77,7 +77,7 @@ def toast_after(resp, req, sess):
         if req.app.htmx4:
             content = _toast_content(sess)
             fragment = 'hx-request' in req.headers and 'hx-history-restore-request' not in req.headers
-            res = Partial(f'#{tcid}', *content, swap='beforeend') if fragment else Div(*content, id=tcid)
+            res = Append(f'#{tcid}', *content) if fragment else Div(*content, id=tcid)
         else: res = render_toasts(sess)
         req.injects.append(res)
 

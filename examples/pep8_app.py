@@ -130,16 +130,15 @@ def reorder(id: list[int]):
 
 
 def clr_details():
-    return fh.Div(hx_swap_oob='innerHTML', id='current-todo')
+    return fh.Clear('#current-todo')
 
 
 # This route handler uses a path parameter `{id}` which is automatically parsed and passed as an int.
 @app.delete("/todos/{id}")
 def delete(id: int):
     todos.delete(id)
-    # Returning `clr_details()` ensures the details view is cleared after deletion.
-    # Note that we are not returning *any* FT component that doesn't have an "OOB" swap
-    return clr_details()
+    # Returning partials removes the todo item and clears the details view.
+    return fh.Delete(f'#todo-{id}'), clr_details()
 
 
 @app.get("/edit/{id}")
@@ -163,7 +162,7 @@ def put(todo: Todo):
 @app.post("/")
 def post(todo: Todo):
     # This is used to clear the input field after adding the new todo.
-    new_inp = fh.Input(id="new-title", name="title", placeholder="New Todo", hx_swap_oob='true')
+    new_inp = fh.Partial(fh.Input(id="new-title", name="title", placeholder="New Todo"))
     # `insert` returns the inserted todo, which is appended to the start of the list.
     return todos.insert(todo), new_inp
 
@@ -171,7 +170,7 @@ def post(todo: Todo):
 @app.get("/todos/{id}")
 def get_todo(id: int):
     todo = todos[id]
-    btn = fh.Button('delete', hx_delete=f'/todos/{todo.id}', target_id=f'todo-{todo.id}', hx_swap="outerHTML swapEmpty:true")
+    btn = fh.Button('delete', hx_delete=f'/todos/{todo.id}')
     # The "markdown" class is used here because that's the CSS selector we used in the JS earlier.
     # Because `class` is a reserved keyword in Python, we use `cls` instead, which FastHTML auto-converts.
     return fh.Div(fh.H2(todo.title), fh.Div(todo.details, cls="markdown"), btn)
