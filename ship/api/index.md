@@ -2,10 +2,7 @@
 order: 4
 title: API
 listing:
-  fields: [title, description]
   type: table
-  sort-ui: false
-  filter-ui: false
 ---
 
 FastHTML's own source notebooks: the implementation of each module, with examples and tests.
