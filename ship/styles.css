@@ -1,0 +1,9 @@
+:root {
+    --oct-primary: #4040BF;
+    --oct-primary-hover: #30309F;
+    --oct-header-bg: #3CDD8C;
+    --oct-header-fg: #FFFFFF;
+    --oct-bg-subtle: light-dark(#E8E8FC, #22272e);
+}
+
+.site-header .site-logo { height: 2rem; }

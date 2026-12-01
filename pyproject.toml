@@ -18,12 +18,11 @@ dependencies = ['fastcore>=2.2.7', 'python-dateutil', 'starlette>=1.0.1', 'oauth
 Repository = "https://github.com/AnswerDotAI/fasthtml"
 Documentation = "https://www.fastht.ml/docs/"
 
-[project.entry-points.nbdev]
-fasthtml = "fasthtml._modidx:d"
-
 [project.entry-points.pyskills]
 fasthtml = "fasthtml.skill"
 
+[project.entry-points.fastship]
+fasthtml = "fasthtml._modidx:d"
 [project.optional-dependencies]
 dev = ['lxml', 'monsterui', 'PyJWT', 'fastlite']
 
@@ -38,29 +37,51 @@ version = {attr = "fasthtml.__version__"}
 [tool.setuptools.packages.find]
 include = ["fasthtml"]
 
-[tool.nbdev]
-to_meta = ["export"]
-allowed_metadata_keys = ['solveit']
-allowed_cell_metadata_keys = ['solveit_ai']
-jupyter_hooks = true
-custom_sidebar = false
-lib_path = "fasthtml"
-
-[tool.docs]
-exclude = ["unpublished"]
-pages = [["Get Started", "index.ipynb"], "."]
-Examples = [
-  ["Todo app (stripped role model)", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/adv_app_strip.py", "Compact idiomatic CRUD app"],
-  ["Todo list application", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/adv_app.py", "Full CRUD walkthrough with HTMX"],
-  ["Websockets application", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/basic_ws.py", "Minimal HTMX WebSockets example"],
-]
-External = [
-  ["HTMX reference", "https://raw.githubusercontent.com/bigskysoftware/htmx/master/www/content/reference.md", "Attributes, CSS classes, headers, events, extensions, JS methods, config"],
-  ["Starlette quick guide", "https://gist.githubusercontent.com/jph00/e91192e9bdc1640f5421ce3c904f2efb/raw/61a2774912414029edaf1a55b506f0e283b93c46/starlette-quick.md", "Useful Starlette features"],
-  ["Starlette full documentation", "https://gist.githubusercontent.com/jph00/809e4a4808d4510be0e3dc9565e9cbd3/raw/9b717589ca44cedc8aaf00b2b8cacef922964c0f/starlette-sml.md", "Relevant Starlette reference"],
-  ["Surreal", "https://raw.githubusercontent.com/AnswerDotAI/surreal/main/README.md", "Tiny inline JS alternative to jQuery with Locality of Behavior (`me`, `any`)"],
-]
-
 [tool.chkstyle]
 skip_paths = ["_modidx.py"]
 ignore = ["closing-bracket", "inefficient-multiline-signature", "inefficient-multiline-expression"]
+
+[tool.fastship]
+to-meta = ["export"]
+allowed-metadata-keys = ['solveit']
+allowed-cell-metadata-keys = ['solveit_ai']
+jupyter-hooks = true
+lib-path = "fasthtml"
+math = "dollars"
+title = "python-fasthtml"
+site-url = "https://www.fastht.ml/docs"
+favicon = "favicon.ico"
+description = "The fastest way to create an HTML app"
+open-graph = true
+toc = true
+css = "styles.css"
+logo = "logo.svg"
+show-title = false
+llms-exclude = ["unpublished"]
+
+[tool.fastship.twitter-card]
+creator = "@jeremyphoward"
+site = "@answerdotai"
+image = "https://www.fastht.ml/docs/og-image.png"
+
+[[tool.fastship.nav-links]]
+text = "Home"
+href = "https://fastht.ml"
+
+[[tool.fastship.nav-links]]
+text = "Learn"
+href = "https://fastht.ml/about"
+
+[[tool.fastship.tools]]
+icon = "github"
+href = "https://github.com/answerdotai/fasthtml"
+label = "GitHub"
+
+[[tool.fastship.tools]]
+icon = "x"
+href = "https://x.com/answerdotai"
+label = "Fast.ai Twitter"
+
+[tool.fastship.llms-extra]
+Examples = [["Todo app (stripped role model)", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/adv_app_strip.py", "Compact idiomatic CRUD app"], ["Todo list application", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/adv_app.py", "Full CRUD walkthrough with HTMX"], ["Websockets application", "https://raw.githubusercontent.com/AnswerDotAI/fasthtml/main/examples/basic_ws.py", "Minimal HTMX WebSockets example"]]
+External = [["HTMX reference", "https://raw.githubusercontent.com/bigskysoftware/htmx/master/www/content/reference.md", "Attributes, CSS classes, headers, events, extensions, JS methods, config"], ["Starlette quick guide", "https://gist.githubusercontent.com/jph00/e91192e9bdc1640f5421ce3c904f2efb/raw/61a2774912414029edaf1a55b506f0e283b93c46/starlette-quick.md", "Useful Starlette features"], ["Starlette full documentation", "https://gist.githubusercontent.com/jph00/809e4a4808d4510be0e3dc9565e9cbd3/raw/9b717589ca44cedc8aaf00b2b8cacef922964c0f/starlette-sml.md", "Relevant Starlette reference"], ["Surreal", "https://raw.githubusercontent.com/AnswerDotAI/surreal/main/README.md", "Tiny inline JS alternative to jQuery with Locality of Behavior (`me`, `any`)"]]

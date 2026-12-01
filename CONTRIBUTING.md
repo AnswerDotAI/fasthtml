@@ -3,19 +3,19 @@
 Make sure you have read the [doc on code style](
 https://docs.fast.ai/dev/style.html) first. (Note that we don't follow PEP8, but instead follow a coding style designed specifically for numerical and interactive programming.)
 
-This project uses [nbdev](https://nbdev.fast.ai/getting_started.html) for development. Before beginning, make sure that nbdev and a jupyter-compatible client such as jupyterlab or nbclassic are installed. To make changes to the codebase, update the notebooks in the `nbs` folder, not the .py files directly. Then, run `nbdev-export`. For more details, have a look at the [nbdev tutorial](https://nbdev.fast.ai/tutorials/tutorial.html). Depending on the code changes, you might also need to run `tools/update.sh` to update python interface modules.
+This project uses [fastship](https://ship.fast.ai/getting_started.html) for development. Before beginning, make sure that fastship and a jupyter-compatible client such as jupyterlab or nbclassic are installed. To make changes to the codebase, update the notebooks in the `ship` folder, not the .py files directly. Then, run `ship-export`. For more details, have a look at the [fastship tutorial](https://ship.fast.ai/tutorials/tutorial.html). Depending on the code changes, you might also need to run `tools/update.sh` to update python interface modules.
 
 You may want to set up a `prep` alias in `~/.zshrc` or other shell startup file:
 
 ```sh
-alias prep='nbdev-export && nbdev-clean && nbdev-trust'
+alias prep='ship-export && ship-clean'
 ```
 
 Run `prep` before each commit to ensure your python files are up to date, and your notebooks cleaned of metadata and notarized.
 
 ## Updating README.md
 
-Similar to updating Python source code files, to update the `README.md` file you will need to edit a notebook file, specifically `nbs/index.ipynb`.
+Similar to updating Python source code files, to update the `README.md` file you will need to edit a notebook file, specifically `ship/index.ipynb`.
 
 However, there are a couple of extra dependencies that you need to install first in order to make this work properly. Go to the directory you cloned the repo to, and type:
 
@@ -23,16 +23,10 @@ However, there are a couple of extra dependencies that you need to install first
 pip install -e '.[dev]'
 ```
 
-And install quarto too:
+Then, after you make subsequent changes to `ship/index.ipynb`, run the following from the repo's root directory to (re)build `README.md`:
 
 ```
-nbdev-install-quarto
-```
-
-Then, after you make subsequent changes to `nbs/index.ipynb`, run the following from the repo's root directory to (re)build `README.md`:
-
-```
-nbdev-readme
+ship-readme
 ```
 
 ## Did you find a bug?
