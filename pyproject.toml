@@ -24,7 +24,7 @@ fasthtml = "fasthtml.skill"
 [project.entry-points.fastship]
 fasthtml = "fasthtml._modidx:d"
 [project.optional-dependencies]
-dev = ['lxml', 'monsterui', 'PyJWT', 'fastlite']
+dev = ['lxml', 'monsterui', 'PyJWT', 'fastlite', 'pytest']
 
 
 [project.scripts]
