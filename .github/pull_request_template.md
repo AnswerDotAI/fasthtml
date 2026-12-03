@@ -26,7 +26,7 @@ Go over all the following points, and put an `x` in all the boxes that apply:
 - [ ] I have updated the documentation accordingly.
 - [ ] I have added tests to cover my changes.
 - [ ] All new and existing tests passed.
-- [ ] I am aware that this is an nbdev project, and I have edited, cleaned, and synced the source notebooks instead of editing .py or .md files directly.
+- [ ] I am aware that this is a fastship project, and I have edited, cleaned, and synced the source notebooks instead of editing .py or .md files directly.
 
 **Additional Information**
 Any additional information, configuration or data that might be necessary to reproduce the issue.
