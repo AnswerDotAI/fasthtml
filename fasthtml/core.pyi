@@ -38,9 +38,9 @@ Handler parameters are filled from the request: each is looked up in path, cooki
 
 `before`/`after` functions (app-level, with `Beforeware` skip patterns, or per-route `before=`) get the same param injection as handlers. A `before` returning a value responds with it and skips the handler (the usual auth-guard pattern).
 
-See the [Handling Handlers tutorial](https://www.fastht.ml/docs/ref/handlers.html.md) for worked examples of the above.
+See the [Handling Handlers tutorial](https://www.fastht.ml/docs/ref/handlers.md) for worked examples of the above.
 
-Docs: https://www.fastht.ml/docs/api/core.html.md"""
+Docs: https://www.fastht.ml/docs/api/core.md"""
 __all__ = ['empty', 'htmx_hdrs', 'fh_cfg', 'htmx_resps', 'DEF_MAXPART', 'htmx_exts', 'htmxsrc', 'htmx4src', 'fhjsscr', 'surrsrc', 'scopesrc', 'viewport', 'charset', 'def_htmx_cfg', 'cors_allow', 'iframe_scr', 'all_meths', 'devtools_loc', 'parsed_date', 'snake2hyphens', 'HtmxHeaders', 'HttpHeader', 'HtmxResponseHeaders', 'form2dict', 'parse_form', 'ApiReturn', 'JSONResponse', 'flat_xt', 'Beforeware', 'EventStream', 'signal_shutdown', 'uri', 'decode_uri', 'flat_tuple', 'noop_body', 'respond', 'is_full_page', 'Redirect', 'get_key', 'qp', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name', 'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie', 'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase', 'FtResponse', 'unqid']
 import json, uuid, inspect, types, asyncio, logging, random, contextlib, itsdangerous, hashlib, signal, subprocess
 from uuid import uuid5, NAMESPACE_URL
@@ -405,8 +405,8 @@ class FastHTML(Starlette):
         """Add websocket route to FastHTML app"""
         ...
 
-    def ws(self, path: str, conn=None, disconn=None, name=None, middleware=None):
-        """Add a websocket route at `path`"""
+    def ws(self, path: str=None, conn=None, disconn=None, name=None, middleware=None):
+        """Add a websocket route at `path` (defaults to the function name)"""
         ...
 
     def add_websocket_route(self, path, func, conn=None, disconn=None, name=None, middleware=None):
@@ -547,8 +547,8 @@ class APIRouter:
         """Add routes to `app`"""
         ...
 
-    def ws(self, path: str, conn=None, disconn=None, name=None, middleware=None):
-        """Add a websocket route at `path`"""
+    def ws(self, path: str=None, conn=None, disconn=None, name=None, middleware=None):
+        """Add a websocket route at `path` (defaults to the function name)"""
         ...
 for o in all_meths:
     setattr(APIRouter, o, partialmethod(APIRouter.__call__, methods=o))

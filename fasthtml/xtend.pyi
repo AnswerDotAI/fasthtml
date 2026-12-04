@@ -1,13 +1,12 @@
 """Simple extensions to standard HTML components, such as adding sensible defaults
 
-Docs: https://www.fastht.ml/docs/api/xtend.html.md"""
+Docs: https://www.fastht.ml/docs/api/xtend.md"""
 __all__ = ['sid_scr', 'A', 'AX', 'Form', 'Hidden', 'CheckboxX', 'Script', 'Style', 'double_braces', 'undouble_braces', 'loose_format', 'ScriptX', 'replace_css_vars', 'StyleX', 'Nbsp', 'Surreal', 'On', 'Prev', 'Now', 'AnyNow', 'run_js', 'HtmxOn', 'jsd', 'Fragment', 'Titled', 'Socials', 'YouTubeEmbed', 'Favicon', 'clear', 'with_sid', 'LdJson', 'LdContactPoint', 'LdOrg', 'LdWebsite', 'LdCourseInstance', 'LdCourse', 'robots_txt', 'sitemap_url', 'sitemap_xml', 'upload_pb_attrs']
-from dataclasses import dataclass, asdict
 from typing import Any
 from fastcore.utils import *
 from fastcore.xtras import partial_format
 from fastcore.xml import *
-from fastcore.meta import use_kwargs, delegates
+from fastcore.meta import delegates
 from .core import *
 from .components import *
 

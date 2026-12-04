@@ -20,16 +20,16 @@ __all__ = ['named', 'html_attrs', 'hx_attrs', 'hx_attrs_4only', 'hx_evts', 'hx_e
            'Thead', 'Time', 'Title', 'Tr', 'Track', 'U', 'Ul', 'Var', 'Video', 'Wbr']
 
 # %% #8e2d405b
-from dataclasses import dataclass, asdict, is_dataclass, make_dataclass, replace, astuple, MISSING
+from dataclasses import asdict, is_dataclass
 from typing import Literal, Mapping, Optional
 
 from fastcore.utils import *
 from fastcore.xml import *
-from fastcore.meta import use_kwargs, delegates
+from fastcore.meta import use_kwargs
 from fastcore.test import *
 from .core import fh_cfg, unqid, flat_tuple
 
-import types, json
+import json
 
 # %% #dc101f0f
 @patch
@@ -54,16 +54,15 @@ hx_evts = 'abort afterOnLoad afterProcessNode afterRequest afterSettle afterSwap
 hx_evts_4only = 'after:init before:cleanup before:history:update before:init before:process before:history:restore after:history:push after:history:replace error'
 js_evts = "blur change contextmenu focus input invalid reset select submit keydown keypress keyup click dblclick mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup wheel"
 hx_attrs = [f'hx_{o}' for o in hx_attrs.split() + hx_attrs_4only.split()]
-hx_attrs_annotations = {
-    "hx_swap": Literal["innerHTML", "outerHTML", "afterbegin", "beforebegin", "beforeend", "afterend", "delete", "none"] | str,
-    "hx_swap_oob": Literal["true", "innerHTML", "outerHTML", "afterbegin", "beforebegin", "beforeend", "afterend", "delete", "none"] | str,
-    "hx_push_url": Literal["true", "false"] | str, 
-    "hx_replace_url": Literal["true", "false"] | str, 
-    "hx_disabled_elt": Literal["this", "next", "previous"] | str, 
-    "hx_history": Literal["false"] | str,
-    "hx_params": Literal["*", "none"] | str,
-    "hx_validate": Literal["true", "false"],
-}
+hx_attrs_annotations = dict(
+    hx_swap=Literal["innerHTML", "outerHTML", "afterbegin", "beforebegin", "beforeend", "afterend", "delete", "none"] | str,
+    hx_swap_oob=Literal["true", "innerHTML", "outerHTML", "afterbegin", "beforebegin", "beforeend", "afterend", "delete", "none"] | str,
+    hx_push_url=Literal["true", "false"] | str,
+    hx_replace_url=Literal["true", "false"] | str,
+    hx_disabled_elt=Literal["this", "next", "previous"] | str,
+    hx_history=Literal["false"] | str,
+    hx_params=Literal["*", "none"] | str,
+    hx_validate=Literal["true", "false"])
 hx_attrs_annotations |= {o: str for o in set(hx_attrs) - set(hx_attrs_annotations.keys())}
 hx_attrs_annotations = {k: Optional[v] for k,v in hx_attrs_annotations.items()} 
 hx_attrs = html_attrs + hx_attrs
@@ -140,6 +139,7 @@ def _partial_target(target):
     ft = _ft_el(target)
     return _el_target(ft)[1] if ft is not None else target
 
+# %% #5473ac6a
 def _mk_partial(target, c, swap, self_swap, inner_swap=None, **kwargs)->FT:
     if not c and (ft := _ft_el(target)) is not None:
         ft, target = _el_target(ft)
@@ -152,9 +152,12 @@ def Partial(target, *c, swap=None, **kwargs)->FT:
 
 def Replace(target, *c, swap='outerHTML', **kwargs)->FT:
     "Replace `target` (an `FT` with `id`, or a selector with `*c`), defaulting to `outerHTML`."
-    if not c: ft, target = _el_target(target); c = (ft,)
+    if not c:
+        ft, target = _el_target(target)
+        c = (ft,)
     return HxPartial(*c, hx_target=_partial_target(target), hx_swap=swap, **kwargs)
 
+# %% #089e1163
 def Morph(target, *c, swap=None, **kwargs)->FT:
     "Morph `target` (`outerMorph` for a single `FT` with `id`, `innerMorph` for a selector with `*c`)."
     return _mk_partial(target, c, swap, 'outerMorph', 'innerMorph', **kwargs)
@@ -167,6 +170,7 @@ def Prepend(target, *c, **kwargs)->FT:
     "Prepend `*c` inside `target` (`afterbegin`)."
     return HxPartial(*c, hx_target=_partial_target(target), hx_swap='afterbegin', **kwargs)
 
+# %% #5a7845fc
 def Before(target, *c, **kwargs)->FT:
     "Insert `*c` before `target` (`beforebegin`)."
     return HxPartial(*c, hx_target=_partial_target(target), hx_swap='beforebegin', **kwargs)
@@ -179,6 +183,7 @@ def Clear(target, **kwargs)->FT:
     "Clear the inner content of `target` (empty `innerHTML`)."
     return HxPartial(hx_target=_partial_target(target), hx_swap='innerHTML', **kwargs)
 
+# %% #57fef732
 def Delete(target, **kwargs)->FT:
     "Delete `target` from the DOM (`delete`)."
     return HxPartial(hx_target=_partial_target(target), hx_swap='delete', **kwargs)
@@ -236,8 +241,7 @@ def _fill_item(item, obj):
         if tag == 'select':
             if isinstance(val, list):
                 for opt in cs:
-                    if opt.tag == 'option' and opt.get('value') in val:
-                        opt.selected = '1'
+                    if opt.tag == 'option' and opt.get('value') in val: opt.selected = '1'
             else:
                 option = next((o for o in cs if o.tag=='option' and o.get('value')==val), None)
                 if option: option.selected = '1'
@@ -276,7 +280,7 @@ __getattr__ = mk_getattr(ft_hx)
 # %% #afb0f65c
 _re_h2x_attr_key = re.compile(r'^[A-Za-z_-][\w-]*$')
 def html2ft(html, attr1st=False):
-    """Convert HTML to an `ft` expression"""
+    'Convert HTML to an `ft` expression'
     from bs4 import BeautifulSoup, Comment
     rev_map = {'class': 'cls', 'for': 'fr'}
 
@@ -287,7 +291,7 @@ def html2ft(html, attr1st=False):
         if tag_name=='[document]': return _parse(list(elm.children), lvl)
         cts = elm.contents
         cs = [repr(c.strip("\n")) if isinstance(c, str) else _parse(c, lvl+1)
-              for c in cts if str(c).strip()]
+            for c in cts if str(c).strip()]
         attrs, exotic_attrs  = [], {}
         for key, value in sorted(elm.attrs.items(), key=lambda x: x[0]=='class'):
             if value is None or value == True: value = True  # handle boolean attributes

@@ -676,8 +676,7 @@ class _LifespanCtx:
     async def __anext__(self): return await self.gen.__anext__()
 
 def _log_bg_exc(t):
-    if not t.cancelled() and (exc := t.exception()):
-        logging.getLogger('fasthtml').exception('Background startup task failed', exc_info=exc)
+    if not t.cancelled() and (exc := t.exception()): logging.getLogger('fasthtml').exception('Background startup task failed', exc_info=exc)
 
 class Lifespan:
     "Combine `on_startup`/`on_shutdown` callbacks, background startup tasks, and an optional lifespan generator into one context manager"
@@ -840,18 +839,21 @@ def _endp(self:FastHTML, f, body_wrap, before:Optional[Callable|tuple]=None):
 @patch
 def _add_ws(self:FastHTML, func, path, conn, disconn, name, middleware):
     "Add websocket route to FastHTML app"
+    n,_,p = _route_pn(func, path, name)
     endp = _ws_endp(func, conn, disconn)
-    route = WebSocketRoute(path, endpoint=endp, name=name, middleware=middleware)
+    route = WebSocketRoute(p, endpoint=endp, name=n, middleware=middleware)
     route.methods = ['ws']
     self.add_route(route)
-    return func
+    lf = _mk_locfunc(func, p, app=self)
+    lf.__routename__ = n
+    return lf
 
 # %% #669e76eb
 @patch
-def ws(self:FastHTML, path:str, conn=None, disconn=None, name=None, middleware=None):
-    "Add a websocket route at `path`"
+def ws(self:FastHTML, path:str=None, conn=None, disconn=None, name=None, middleware=None):
+    "Add a websocket route at `path` (defaults to the function name)"
     def f(func=noop): return self._add_ws(func, path, conn, disconn, name=name, middleware=middleware)
-    return f
+    return f(path) if callable(path) else f
 
 # %% #j6ete5u68fo
 @patch
@@ -941,7 +943,7 @@ def serve(
     reload=True, # Default is to reload the app upon code changes
     procs=None, # Processes to run on consecutive ports from `port`; default 1 or the PROCS environment variable
     **kwargs
-    ):
+):
     "Run the app in an async server, with live reload set as the default."
     from uvicorn import run
     bk = inspect.currentframe().f_back
@@ -1053,10 +1055,15 @@ class APIRouter:
         for args in self.routes: app._add_route(*args)
         for args in self.wss: app._add_ws(*args)
 
-    def ws(self, path:str, conn=None, disconn=None, name=None, middleware=None):
-        "Add a websocket route at `path`"
-        def f(func=noop): return self.wss.append((func, f"{self.prefix}{path}", conn, disconn, name, middleware))
-        return f
+    def ws(self, path:str=None, conn=None, disconn=None, name=None, middleware=None):
+        "Add a websocket route at `path` (defaults to the function name)"
+        def f(func=noop):
+            n,_,p = _route_pn(func, path, name)
+            p = self.prefix + p
+            wrapped = self._wrap_func(func, p, n)
+            self.wss.append((func, p, conn, disconn, n, middleware))
+            return wrapped
+        return f(path) if callable(path) else f
 
 # %% #259a0f53
 for o in all_meths: setattr(APIRouter, o, partialmethod(APIRouter.__call__, methods=o))

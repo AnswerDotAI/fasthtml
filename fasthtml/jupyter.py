@@ -9,14 +9,13 @@ __all__ = ['nb_serve', 'nb_serve_async', 'show', 'render_ft', 'htmx_config_port'
 
 # %% #2c69d9d0
 import asyncio, json, time, uvicorn
-from threading import Thread
 from fastcore.utils import *
 from fastcore.meta import delegates
 from fastcore.net import wait_port_free
 from .common import *
 from .common import show as _show
 from fastcore.parallel import startthread
-try: from IPython.display import HTML,Markdown,display
+try: from IPython.display import HTML,display
 except ImportError: pass
 
 # %% #a5d3a8f7
@@ -158,8 +157,7 @@ def ws_client(app, nm='', host='localhost', port=8000, ws_connect='/ws', frame=T
     c = Main('', cls="container", id=unqid())
     ws_attrs = dict(hx_ws_connect=ws_connect) if app.htmx4 else dict(hx_ext='ws', ws_connect=ws_connect)
     @app.get(path)
-    def f():
-        return Div(c, id=nm or '_dest', hx_trigger='load', **ws_attrs, **kwargs)
+    def f(): return Div(c, id=nm or '_dest', hx_trigger='load', **ws_attrs, **kwargs)
     if link: display(HTML(f'<a href="http://{host}:{port}{path}" target="_blank">open in browser</a>'))
     if frame: display(HTMX(path, host=host, port=port))
     def send(o): asyncio.create_task(app._send(o))

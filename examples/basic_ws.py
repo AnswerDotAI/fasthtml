@@ -18,7 +18,7 @@ async def get():
 async def on_connect(send): await send(Partial(Div('Hello, you have connected', id=nid)))
 async def on_disconnect( ): print('Disconnected!')
 
-@app.ws('/ws', conn=on_connect, disconn=on_disconnect)
+@app.ws(conn=on_connect, disconn=on_disconnect)
 async def ws(msg:str, send):
     await send(Partial(Div('Hello ' + msg, id=nid)))
     await sleep(2)

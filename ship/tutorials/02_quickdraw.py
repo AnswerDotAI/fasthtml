@@ -1,28 +1,27 @@
 from fasthtml.common import *
 from datetime import datetime
 
-def render(room):
-    return Li(A(room.name, href=f"/rooms/{room.id}"))
+def render(r): return Li(A(r.name, href=room.to(id=r.id)))
 
 app,rt,rooms,Room = fast_app('data/drawapp.db', render=render, id=int, name=str, created_at=str, pk='id')
 
-@rt("/")
-def get():
+@rt
+def index():
     create_room = Form(Input(id="name", name="name", placeholder="New Room Name"),
-                       Button("Create Room"),
-                       hx_post="/rooms", hx_target="#rooms-list", hx_swap="afterbegin")
+        Button("Create Room"),
+        hx_post=add_room, hx_target="#rooms-list", hx_swap="afterbegin")
     rooms_list = Ul(*rooms(order_by='id DESC'), id='rooms-list')
     return Titled("QuickDraw",
-                  create_room, rooms_list)
+        create_room, rooms_list)
 
-@rt("/rooms")
-async def post(room:Room):
-    room.created_at = datetime.now().isoformat()
-    return rooms.insert(room)
+@rt
+async def add_room(r:Room):
+    r.created_at = datetime.now().isoformat()
+    return rooms.insert(r)
 
-@rt("/rooms/{id}")
-async def get(id:int):
-    room = rooms[id]
+@rt
+async def room(id:int):
+    r = rooms[id]
     canvas = Canvas(id="canvas", width="800", height="600")
     color_picker = Input(type="color", id="color-picker", value="#3CDD8C")
     brush_size = Input(type="range", id="brush-size", min="1", max="50", value="10")
@@ -42,11 +41,11 @@ async def get(id:int):
     };
     """
     
-    return Titled(f"Room: {room.name}",
-                  A(Button("Leave Room"), href="/"),
-                  canvas,
-                  Div(color_picker, brush_size),
-                  Script(src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"),
-                  Script(js))
+    return Titled(f"Room: {r.name}",
+        A(Button("Leave Room"), href="/"),
+        canvas,
+        Div(color_picker, brush_size),
+        Script(src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"),
+        Script(js))
 
 serve()

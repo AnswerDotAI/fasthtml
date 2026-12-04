@@ -1,5 +1,6 @@
 from fasthtml.common import *
 from fastlite import *
+from fasthtml.pico import *
 
 db = database('data/todos.db')
 todos = db.t.todos
@@ -14,49 +15,48 @@ auth = user_pwd_auth(user='s3kret', skip=[r'/favicon\.ico', r'/static/.*', r'.*\
 app = FastHTML(hdrs=(picolink, css), middleware=[auth])
 rt = app.route
 
-@rt("/{fname:path}.{ext:static}")
-def get(fname:str, ext:str): return FileResponse(f'{fname}.{ext}')
+app.static_route_exts()
 
 @patch
 def __ft__(self:Todo):
-    show = AX(self.task, f'/todos/{self.id}', id_curr)
-    edit = AX('edit',     f'/edit/{self.id}' , id_curr)
+    show_lnk = AX(self.task, show.to(id=self.id), id_curr)
+    edit_lnk = AX('edit',     edit.to(id=self.id), id_curr)
     dt = ' (done)' if self.done else ''
-    return Li(show, dt, ' | ', edit, id=tid(self.id))
+    return Li(show_lnk, dt, ' | ', edit_lnk, id=tid(self.id))
 
 def mk_input(): return Input(id="new-task", name="task", placeholder="New Todo")
 def clr_details(): return Clear(f'#{id_curr}')
 
-@rt("/")
-def get(request):
+@rt
+def index(request):
     add = Form(Group(mk_input(), Button("Add")),
-               hx_post="/", target_id='todo-list', hx_swap="beforeend")
+        hx_post=create, target_id='todo-list', hx_swap="beforeend")
     card = Card(Ul(*todos(), id='todo-list'),
-                header=add, footer=Div(id=id_curr)),
+        header=add, footer=Div(id=id_curr)),
     return Titled('Todo list', card)
 
-@rt("/todos/{id}")
-def delete(id:int):
+@rt
+def rm(id:int):
     todos.delete(id)
     return Delete(f'#{tid(id)}'), clr_details()
 
-@rt("/")
-def post(todo:Todo): return todos.insert(todo), Partial(mk_input())
+@rt
+def create(todo:Todo): return todos.insert(todo), Partial(mk_input())
 
-@rt("/edit/{id}")
-def get(id:int):
+@rt
+def edit(id:int):
     res = Form(Group(Input(id="task"), Button("Save")),
         Hidden(id="id"), CheckboxX(id="done", label='Done'),
-        hx_put="/", target_id=tid(id), id="edit")
+        hx_post=update, target_id=tid(id), id="edit")
     return fill_form(res, todos[id])
 
-@rt("/")
-def put(todo: Todo): return todos.update(todo), clr_details()
+@rt
+def update(todo: Todo): return todos.update(todo), clr_details()
 
-@rt("/todos/{id}")
-def get(id:int):
+@rt
+def show(id:int):
     todo = todos[id]
-    btn = Button('delete', hx_delete=f'/todos/{todo.id}')
+    btn = Button('delete', hx_post=rm.to(id=todo.id))
     return Div(Div(todo.task), btn)
 
 serve()

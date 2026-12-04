@@ -1,4 +1,4 @@
-"""Session-backed toast notifications with HTMX injection for FastHTML apps."""
+'Session-backed toast notifications with HTMX injection for FastHTML apps.'
 
 from fastcore.xml import FT
 from fasthtml.core import FtResponse
@@ -51,7 +51,11 @@ def Toast(
 ):
     "Build a `.fh-toast.fh-toast-{typ}` `Div` that removes itself after `duration` ms."
     x_btn = Button('x', cls="fh-toast-dismiss", onclick="htmx.remove(this?.parentElement);") if dismiss else None
-    return Div(Span(message), x_btn, cls=f"fh-toast fh-toast-{typ}", hx_on_transitionend=f"setTimeout(() => this?.remove(), {duration});")
+    return Div(
+        Span(message),
+        x_btn,
+        cls=f"fh-toast fh-toast-{typ}",
+        hx_on_transitionend=f"setTimeout(() => this?.remove(), {duration});")
 
 def add_toast(
     sess, # Session mapping
@@ -63,8 +67,7 @@ def add_toast(
     assert typ in ("info", "success", "warning", "error"), '`typ` not in ("info", "success", "warning", "error")'
     sess.setdefault(sk, []).append((message, typ, dismiss))
 
-def _toast_content(sess):
-    return [Toast(msg, typ, dismiss, sess['toast_duration']) for msg, typ, dismiss in sess.pop(sk, [])]
+def _toast_content(sess): return [Toast(msg, typ, dismiss, sess['toast_duration']) for msg, typ, dismiss in sess.pop(sk, [])]
 
 def render_toasts(sess):
     "Drain `sess['toasts']` into an out-of-band `Div` targeting `beforeend:#fh-toast-container`."
