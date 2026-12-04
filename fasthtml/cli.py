@@ -38,7 +38,7 @@ def railway_deploy(
     name:str, # The project name to deploy
     mount:bool_arg=True # Create a mounted volume at /app/data?
 ):
-    """Deploy a FastHTML app to Railway"""
+    'Deploy a FastHTML app to Railway'
     nm,ver = check_output("railway --version".split()).decode().split()
     assert nm.startswith('railway'), f'Unexpected railway version string: {nm}'
     if ver2tuple(ver)<(3,8): return print("Please update your railway CLI version to 3.8 or higher")

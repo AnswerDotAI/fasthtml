@@ -11,7 +11,7 @@ __all__ = ['log', 'http_patterns', 'GoogleAppClient', 'GitHubAppClient', 'Huggin
 # %% #793722f2
 from .common import *
 from oauthlib.oauth2 import WebApplicationClient
-from urllib.parse import urlparse, urlencode, parse_qs, quote, unquote
+from urllib.parse import urlencode
 import secrets, httpx2, time, asyncio, logging
 
 # %% #44aa4a88
@@ -41,7 +41,7 @@ class GoogleAppClient(_AppClient):
     def from_file(cls, fname, code=None, scope=None, **kwargs):
         cred = Path(fname).read_json()['web']
         return cls(cred['client_id'], client_secret=cred['client_secret'], project_id=cred['project_id'],
-                  code=code, scope=scope, **kwargs)
+            code=code, scope=scope, **kwargs)
 
 # %% #371ab1f7
 class GitHubAppClient(_AppClient):
@@ -86,7 +86,7 @@ class DiscordAppClient(_AppClient):
     def login_link(self, redirect_uri=None, scope=None, state=None):
         use_scope = scope or self.scope
         d = dict(response_type='code', client_id=self.client_id,
-                 integration_type=self.integration_type, scope=use_scope)
+            integration_type=self.integration_type, scope=use_scope)
         if state: d['state'] = state
         if redirect_uri: d['redirect_uri'] = redirect_uri
         return f'{self.base_url}?' + urlencode(d)
@@ -96,7 +96,7 @@ class DiscordAppClient(_AppClient):
         data = dict(grant_type='authorization_code', code=code)
         if redirect_uri: data['redirect_uri'] = redirect_uri
         r = httpx2.post(self.token_url, data=data, headers=headers, auth=(self.client_id, self.client_secret)
-            ).raise_for_status()
+        ).raise_for_status()
         self.parse_request_body_response(r.text)
 
 # %% #276520b0
@@ -108,8 +108,7 @@ class Auth0AppClient(_AppClient):
         self.base_url,self.token_url,self.info_url = config["authorization_endpoint"],config["token_endpoint"],config["userinfo_endpoint"]
         super().__init__(client_id, client_secret, code=code, scope=scope, redirect_uri=redirect_uri, **kwargs)
 
-    def _fetch_openid_config(self):
-        return httpx2.get(f"https://{self.domain}/.well-known/openid-configuration").raise_for_status().json()
+    def _fetch_openid_config(self): return httpx2.get(f"https://{self.domain}/.well-known/openid-configuration").raise_for_status().json()
 
     def login_link(self, req):
         d = dict(response_type="code", client_id=self.client_id, scope=self.scope, redirect_uri=redir_url(req, self.redirect_uri))
@@ -152,7 +151,7 @@ def login_link(self:WebApplicationClient, redirect_uri, scope=None, state=None, 
 
 # %% #551454f9
 def get_host(request):
-    """Get the host, preferring X-Forwarded-Host if available"""
+    'Get the host, preferring X-Forwarded-Host if available'
     forwarded_host = request.headers.get('x-forwarded-host')
     return forwarded_host if forwarded_host else request.url.netloc
 
@@ -168,7 +167,7 @@ def redir_url(req, redir_path, scheme=None):
 def parse_response(self:_AppClient, code, redirect_uri):
     "Get the token from the oauth2 server response"
     payload = dict(code=code, redirect_uri=redirect_uri, client_id=self.client_id,
-                   client_secret=self.client_secret, grant_type='authorization_code')
+        client_secret=self.client_secret, grant_type='authorization_code')
     r = httpx2.post(self.token_url, data=payload).raise_for_status()
     self.parse_request_body_response(r.text)
 
@@ -190,7 +189,7 @@ def retr_info(self:_AppClient, code, redirect_uri):
 async def parse_response_async(self:_AppClient, code, redirect_uri):
     "Get the token from the oauth2 server response"
     payload = dict(code=code, redirect_uri=redirect_uri, client_id=self.client_id,
-                   client_secret=self.client_secret, grant_type='authorization_code')
+        client_secret=self.client_secret, grant_type='authorization_code')
     log.debug(f"OAuth token request: redirect_uri={redirect_uri}, code={code[:20]}...")
     async with httpx2.AsyncClient() as c:
         r = (await c.post(self.token_url, data=payload))
@@ -203,8 +202,7 @@ async def get_info_async(self:_AppClient, token=None):
     "Get the info for authenticated user"
     if not token: token = self.token["access_token"]
     headers = {'Authorization': f'Bearer {token}'}
-    async with httpx2.AsyncClient() as c:
-        return (await c.get(self.info_url, headers=headers)).raise_for_status().json()
+    async with httpx2.AsyncClient() as c: return (await c.get(self.info_url, headers=headers)).raise_for_status().json()
 
 @patch
 async def retr_info_async(self:_AppClient, code, redirect_uri):
@@ -220,8 +218,7 @@ def retr_id(self:_AppClient, code, redirect_uri):
 
 # %% #7b96e009
 http_patterns = (r'^(localhost|127\.0\.0\.1)(:\d+)?$',)
-def url_match(request, patterns=http_patterns):
-    return any(re.match(pattern, get_host(request).split(':')[0]) for pattern in patterns)
+def url_match(request, patterns=http_patterns): return any(re.match(pattern, get_host(request).split(':')[0]) for pattern in patterns)
 
 # %% #dda68390
 async def _arun(res): return await res if asyncio.iscoroutine(res) else res
@@ -229,8 +226,8 @@ async def _arun(res): return await res if asyncio.iscoroutine(res) else res
 # %% #c09a79ff
 class OAuth:
     def __init__(self, app, cli, skip=None,
-            redir_path='/redirect', error_path='/error', logout_path='/logout', login_path='/login',
-            https=True, http_patterns=http_patterns, redir_method='get'):
+        redir_path='/redirect', error_path='/error', logout_path='/logout', login_path='/login',
+        https=True, http_patterns=http_patterns, redir_method='get'):
         if not skip: skip = [redir_path,error_path,login_path]
         redir_handler = app.post if redir_method == 'post' else app.get
         store_attr()

@@ -2,29 +2,27 @@ from fasthtml.common import *
 import asyncio
 from asyncio import Event
 from multipart_response.fasthtml import MultipartResponse, Part
-from starlette.requests import Request
 
 
 app, rt = fast_app(htmx=False, htmx4=True, exts="multipart")
 
 stop_event = Event()
 count = 0
-@rt("/")
-def home():
+@rt
+def index():
     return Div(
         Div(
             hx_multipart_connect="/tick", 
             hx_multipart_close="stop",
-            ),
+        ),
         Button("Stop", hx_get="/stop", hx_swap="none"),
         P("d1: ", id="d1"), 
         P("d2: ", id="d2"), 
         P("d4: ", id="d4"),
     )
 
-@rt("/stop")
-def stop(): 
-    stop_event.set()
+@rt
+def stop(): stop_event.set()
 
 async def parts(start=0):
     global count
@@ -40,7 +38,6 @@ async def parts(start=0):
 
 
 @rt
-def tick(hx_last_part_id:str=None):
-    return MultipartResponse(parts(int(hx_last_part_id) if hx_last_part_id else 0))
+def tick(hx_last_part_id:str=None): return MultipartResponse(parts(int(hx_last_part_id) if hx_last_part_id else 0))
 
 serve()

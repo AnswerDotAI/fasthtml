@@ -9,11 +9,9 @@ __all__ = ['picocss', 'picolink', 'picocondcss', 'picocondlink', 'set_pico_cls',
            'Container', 'PicoBusy']
 
 # %% #8e2d405b
-from typing import Any
-
 from fastcore.utils import *
 from fastcore.xml import *
-from fastcore.meta import use_kwargs, delegates
+from fastcore.meta import delegates
 from .components import *
 from .xtend import *
 
@@ -23,10 +21,10 @@ except ImportError: display=None
 # %% #100414ae
 picocss = "https://cdn.jsdelivr.net/npm/@sveti/blades@latest/css/pico.min.css"
 picolink = (Link(rel="stylesheet", href=picocss),
-            Style(":root { --pico-font-size: 100%; }"))
+    Style(":root { --pico-font-size: 100%; }"))
 picocondcss = "https://cdn.jsdelivr.net/npm/@sveti/blades@latest/css/pico.conditional.min.css"
 picocondlink = (Link(rel="stylesheet", href=picocondcss),
-                Style(":root { --pico-font-size: 100%; }"))
+    Style(":root { --pico-font-size: 100%; }"))
 
 # %% #36d26fb7
 def set_pico_cls():
@@ -89,4 +87,4 @@ def Container(*args, **kwargs)->FT:
 def PicoBusy():
     elt = "(event.detail.ctx?.sourceElement || event.detail.elt)"
     return (HtmxOn('beforeRequest', f"{elt}.setAttribute('aria-busy', 'true' )"),
-            HtmxOn('afterRequest',  f"{elt}.setAttribute('aria-busy', 'false')"))
+        HtmxOn('afterRequest',  f"{elt}.setAttribute('aria-busy', 'false')"))

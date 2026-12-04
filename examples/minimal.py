@@ -1,6 +1,5 @@
 from random import random
 from fasthtml.common import *
-import logging
 
 app,rt = fast_app( hdrs=[Script(src='example.js')])
 

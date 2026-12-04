@@ -41,22 +41,20 @@ proc_htmx('.markdown', e => e.innerHTML = marked.parse(e.textContent));
 # The `FastHTML` class is a subclass of `Starlette`, so you can use any parameters that `Starlette` accepts. In addition, you can add your Beforeware here, and any headers you want included in HTML responses.
 def _not_found(req, exc): return Titled('Oh no!', Div('We could not find that page :('))
 app = FastHTML(before=bware,
-   # These are the same as Starlette exception_handlers, except they also support `FT` results
-   exception_handlers={404: _not_found},
-   # PicoCSS is a simple CSS system for getting started; for more complex styling try MonsterUI (which wraps uikit and Tailwind)
-   hdrs=(picolink, # PicoCSS headers
-         # Look at fasthtml/js.py to see how to add Javascript libraries to FastHTML, like this one.
-         SortableJS('.sortable'),
-         # MarkdownJS is actually provided as part of FastHTML, but we've included the js code here so that you can see how it works.
-         Script(markdown_js, type='module'))
+    # These are the same as Starlette exception_handlers, except they also support `FT` results
+    exception_handlers={404: _not_found},
+    # PicoCSS is a simple CSS system for getting started; for more complex styling try MonsterUI (which wraps uikit and Tailwind)
+    hdrs=(picolink, # PicoCSS headers
+        # Look at fasthtml/js.py to see how to add Javascript libraries to FastHTML, like this one.
+        SortableJS('.sortable'),
+        # MarkdownJS is actually provided as part of FastHTML, but we've included the js code here so that you can see how it works.
+        Script(markdown_js, type='module'))
 )
 # We add `rt` as a shortcut for `app.route`, which is what we'll use to decorate our route handlers.
 rt = app.route
 
-# FastHTML uses Starlette's path syntax, and adds a `static` type which matches standard static file extensions. You can define your own regex path specifiers -- for instance this is how `static` is defined in FastHTML `reg_re_param("static", "ico|gif|jpg|jpeg|webm|css|js|woff|png|svg|mp4|webp|ttf|otf|eot|woff2|txt|xml|html")`
-# Provide param to `rt` to use full Starlette route syntax.
-@rt("/{fname:path}.{ext:static}", methods=['GET'])
-def static_handler(fname:str, ext:str): return FileResponse(f'{fname}.{ext}')
+# Serve standard static file extensions (css, js, png, ico, ...) from the working directory.
+app.static_route_exts()
 
 # This function handles GET and POST requests to the `/login` path, because the name of the function automatically becomes the path for the route handler, and GET/POST are available by default. We recommend generally sticking to just these two HTTP verbs.
 @rt
@@ -176,7 +174,9 @@ def index(auth):
     title = f"{auth}'s Todo list"
     top = Grid(H1(title), Div(A('logout', href=logout), style='text-align: right'))
     new_inp = Input(id="new-title", name="title", placeholder="New Todo")
-    add = Form(Group(new_inp, Button("Add")), hx_post=create, target_id='todo-list', hx_swap="afterbegin")
+    add = Form(
+        Group(new_inp, Button("Add")),
+        hx_post=create, target_id='todo-list', hx_swap="afterbegin")
     # Treating a table as a callable (i.e with `todos(...)` here) queries the table. Because we called `xtra` in our Beforeware, this queries the todos for the current user only.
     # We can include the todo objects directly as children of the `Form`, because the `Todo` class has `__ft__` defined. This is automatically called by FastHTML to convert the `Todo` objects into `FT` objects when needed.
     # The reason we put the todo list inside a form is so that we can use the 'sortable' js library to reorder them. That library calls the js `end` event when dragging is complete, so our trigger here causes our `/reorder` handler to be called.

@@ -38,7 +38,7 @@ version = {attr = "fasthtml.__version__"}
 include = ["fasthtml"]
 
 [tool.chkstyle]
-skip_paths = ["_modidx.py"]
+skip_paths = ["_modidx.py", "examples/pep8_app.py"]
 ignore = ["closing-bracket", "inefficient-multiline-signature", "inefficient-multiline-expression"]
 
 [tool.fastship]

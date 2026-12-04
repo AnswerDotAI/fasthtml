@@ -12,13 +12,12 @@ __all__ = ['sid_scr', 'A', 'AX', 'Form', 'Hidden', 'CheckboxX', 'Script', 'Style
            'sitemap_url', 'sitemap_xml', 'upload_pb_attrs']
 
 # %% #8e2d405b
-from dataclasses import dataclass, asdict
 from typing import Any
 
 from fastcore.utils import *
 from fastcore.xtras import partial_format
 from fastcore.xml import *
-from fastcore.meta import use_kwargs, delegates
+from fastcore.meta import delegates
 from .core import *
 from .components import *
 
@@ -88,11 +87,11 @@ def loose_format(s, **kw):
 
 # %% #29ceb26a
 def ScriptX(fname, src=None, nomodule=None, type=None, _async=None, defer=None,
-            charset=None, crossorigin=None, integrity=None, **kw):
+    charset=None, crossorigin=None, integrity=None, **kw):
     "A `script` element with contents read from `fname`"
     s = loose_format(Path(fname).read_text(), **kw)
     return Script(s, src=src, nomodule=nomodule, type=type, _async=_async, defer=defer,
-                  charset=charset, crossorigin=crossorigin, integrity=integrity)
+        charset=charset, crossorigin=crossorigin, integrity=integrity)
 
 # %% #1e72dac9
 def replace_css_vars(css, pre='tpl', **kwargs):
@@ -216,9 +215,8 @@ def Socials(title, site_name, description, image, url=None, w=1200, h=630, twitt
 
 # %% #7ff5dc13
 def YouTubeEmbed(video_id:str, *, width:int=560, height:int=315, start_time:int=0, no_controls:bool=False, title:str="YouTube video player", cls:str="", **kwargs):
-    """Embed a YouTube video"""
-    if not video_id or not isinstance(video_id, str):
-        raise ValueError("A valid YouTube video ID is required")
+    'Embed a YouTube video'
+    if not video_id or not isinstance(video_id, str): raise ValueError("A valid YouTube video ID is required")
     params = []
     if start_time>0: params.append(f"start={start_time}")
     if no_controls: params.append("controls=0")
@@ -238,7 +236,7 @@ def YouTubeEmbed(video_id:str, *, width:int=560, height:int=315, start_time:int=
 def Favicon(light_icon, dark_icon):
     "Light and dark favicon headers"
     return (Link(rel='icon', type='image/x-ico', href=light_icon, media='(prefers-color-scheme: light)'),
-            Link(rel='icon', type='image/x-ico', href=dark_icon, media='(prefers-color-scheme: dark)'))
+        Link(rel='icon', type='image/x-ico', href=dark_icon, media='(prefers-color-scheme: dark)'))
 
 # %% #50444181
 def clear(id):
@@ -286,7 +284,7 @@ def LdContactPoint(contact_type:str, email:str=None, phone:str=None, script=Fals
 
 # %% #c7cd5763
 def LdOrg(name:str, url:str=None, logo:str=None, alt_name:str=None, 
-          same_as:list=None, contact_points:list=None, script=False, **extra)->dict:
+    same_as:list=None, contact_points:list=None, script=False, **extra)->dict:
     "JSON-LD Organization structured data"
     data = {"name": name}
     if alt_name: data["alternateName"] = alt_name
@@ -304,7 +302,7 @@ def LdWebsite(name:str, url:str, script=False, **extra)->dict:
 
 # %% #29c7c274
 def LdCourseInstance(course_mode:str="Online", start_date:str=None, end_date:str=None, 
-                     location:dict=None, instructor:dict=None, script=False, **extra)->dict:
+    location:dict=None, instructor:dict=None, script=False, **extra)->dict:
     "Create a CourseInstance for JSON-LD"
     data = {"courseMode": course_mode}
     if start_date: data["startDate"] = start_date
@@ -316,7 +314,7 @@ def LdCourseInstance(course_mode:str="Online", start_date:str=None, end_date:str
 # %% #7ca84ba5
 def LdCourse(name:str, description:str, provider:dict, course_instance:dict=None, script=False, **extra)->dict:
     "Create JSON-LD Course structured data"
-    data = { "name": name, "description": description, "provider": provider }
+    data = dict(name=name, description=description, provider=provider)
     if course_instance: data["hasCourseInstance"] = course_instance
     return LdJson("Course", data, extra=extra, script=script)
 

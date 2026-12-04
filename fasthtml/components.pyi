@@ -1,15 +1,15 @@
 """`ft_html` and `ft_hx` functions to add some conveniences to `ft`, along with a full set of basic HTML components, and functions to work with forms and `FT` conversion
 
-Docs: https://www.fastht.ml/docs/api/components.html.md"""
+Docs: https://www.fastht.ml/docs/api/components.md"""
 __all__ = ['named', 'html_attrs', 'hx_attrs', 'hx_attrs_4only', 'hx_evts', 'hx_evts_4only', 'js_evts', 'hx_attrs_annotations', 'hx_evt_attrs', 'js_evt_attrs', 'evt_attrs', 'HxPartial', 'attrmap_x', 'ft_html', 'ft_hx', 'Partial', 'Replace', 'Morph', 'Append', 'Prepend', 'Before', 'After', 'Clear', 'Delete', 'Partials', 'File', 'show', 'fill_form', 'fill_dataclass', 'find_inputs', 'html2ft', 'sse_message', 'A', 'Abbr', 'Address', 'Area', 'Article', 'Aside', 'Audio', 'B', 'Base', 'Bdi', 'Bdo', 'Blockquote', 'Body', 'Br', 'Button', 'Canvas', 'Caption', 'Cite', 'Code', 'Col', 'Colgroup', 'Data', 'Datalist', 'Dd', 'Del', 'Details', 'Dfn', 'Dialog', 'Div', 'Dl', 'Dt', 'Em', 'Embed', 'Fencedframe', 'Fieldset', 'Figcaption', 'Figure', 'Footer', 'Form', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'Head', 'Header', 'Hgroup', 'Hr', 'I', 'Iframe', 'Img', 'Input', 'Ins', 'Kbd', 'Label', 'Legend', 'Li', 'Link', 'Main', 'Map', 'Mark', 'Menu', 'Meta', 'Meter', 'Nav', 'Noscript', 'Object', 'Ol', 'Optgroup', 'Option', 'Output', 'P', 'Picture', 'PortalExperimental', 'Pre', 'Progress', 'Q', 'Rp', 'Rt', 'Ruby', 'S', 'Samp', 'Script', 'Search', 'Section', 'Select', 'Slot', 'Small', 'Source', 'Span', 'Strong', 'Style', 'Sub', 'Summary', 'Sup', 'Table', 'Tbody', 'Td', 'Template', 'Textarea', 'Tfoot', 'Th', 'Thead', 'Time', 'Title', 'Tr', 'Track', 'U', 'Ul', 'Var', 'Video', 'Wbr']
-from dataclasses import dataclass, asdict, is_dataclass, make_dataclass, replace, astuple, MISSING
+from dataclasses import asdict, is_dataclass
 from typing import Literal, Mapping, Optional
 from fastcore.utils import *
 from fastcore.xml import *
-from fastcore.meta import use_kwargs, delegates
+from fastcore.meta import use_kwargs
 from fastcore.test import *
 from .core import fh_cfg, unqid, flat_tuple
-import types, json
+import json
 
 @patch
 def __str__(self: FT):
@@ -30,7 +30,7 @@ hx_evts = 'abort afterOnLoad afterProcessNode afterRequest afterSettle afterSwap
 hx_evts_4only = 'after:init before:cleanup before:history:update before:init before:process before:history:restore after:history:push after:history:replace error'
 js_evts = 'blur change contextmenu focus input invalid reset select submit keydown keypress keyup click dblclick mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup wheel'
 hx_attrs = [f'hx_{o}' for o in hx_attrs.split() + hx_attrs_4only.split()]
-hx_attrs_annotations = {'hx_swap': Literal['innerHTML', 'outerHTML', 'afterbegin', 'beforebegin', 'beforeend', 'afterend', 'delete', 'none'] | str, 'hx_swap_oob': Literal['true', 'innerHTML', 'outerHTML', 'afterbegin', 'beforebegin', 'beforeend', 'afterend', 'delete', 'none'] | str, 'hx_push_url': Literal['true', 'false'] | str, 'hx_replace_url': Literal['true', 'false'] | str, 'hx_disabled_elt': Literal['this', 'next', 'previous'] | str, 'hx_history': Literal['false'] | str, 'hx_params': Literal['*', 'none'] | str, 'hx_validate': Literal['true', 'false']}
+hx_attrs_annotations = dict(hx_swap=Literal['innerHTML', 'outerHTML', 'afterbegin', 'beforebegin', 'beforeend', 'afterend', 'delete', 'none'] | str, hx_swap_oob=Literal['true', 'innerHTML', 'outerHTML', 'afterbegin', 'beforebegin', 'beforeend', 'afterend', 'delete', 'none'] | str, hx_push_url=Literal['true', 'false'] | str, hx_replace_url=Literal['true', 'false'] | str, hx_disabled_elt=Literal['this', 'next', 'previous'] | str, hx_history=Literal['false'] | str, hx_params=Literal['*', 'none'] | str, hx_validate=Literal['true', 'false'])
 hx_attrs_annotations |= {o: str for o in set(hx_attrs) - set(hx_attrs_annotations.keys())}
 hx_attrs_annotations = {k: Optional[v] for k, v in hx_attrs_annotations.items()}
 hx_attrs = html_attrs + hx_attrs

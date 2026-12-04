@@ -126,13 +126,14 @@ def test_proxy():
             assert (res.headers['x-user'], res.headers['x-secret'], res.headers['x-auth']) == ('alice', '', '')
             with proxy.websocket_connect('/app/ws', subprotocols=['echo']) as ws:
                 assert ws.receive_text() == 'user:key'
-                ws.send_text('hi'); assert ws.receive_text() == 'hi'
-                ws.send_bytes(b'ok'); assert ws.receive_bytes() == b'ok'
+                ws.send_text('hi')
+                assert ws.receive_text() == 'hi'
+                ws.send_bytes(b'ok')
+                assert ws.receive_bytes() == b'ok'
                 assert ws.receive()['code'] == 1000
             try:
                 with proxy.websocket_connect('/app/ws', headers={'x-deny': '1'}): assert False
-            except WebSocketDenialResponse as e:
-                assert (e.status_code, e.text) == (403, 'blocked')
+            except WebSocketDenialResponse as e: assert (e.status_code, e.text) == (403, 'blocked')
             with proxy.websocket_connect('/ws', subprotocols=['echo']) as ws:
                 assert ws.accepted_subprotocol == 'echo'
                 assert ws.receive_text() == 'user:key'

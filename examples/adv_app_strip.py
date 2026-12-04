@@ -20,7 +20,7 @@ bware = Beforeware(before, skip=[r'/favicon\.ico', r'/static/.*', r'.*\.css', '/
 
 def _not_found(req, exc): return Titled('Oh no!', Div('We could not find that page :('))
 app,rt = fast_app(before=bware, exception_handlers={404: _not_found},
-                  hdrs=(SortableJS('.sortable'), MarkdownJS()))
+    hdrs=(SortableJS('.sortable'), MarkdownJS()))
 
 @rt
 def login():
@@ -92,12 +92,12 @@ def index(auth):
     top = Grid(H1(title), Div(A('logout', href=logout), style='text-align: right'))
     new_inp = Input(id="new-title", name="title", placeholder="New Todo")
     add = Form(Group(new_inp, Button("Add")),
-               hx_post=create, target_id='todo-list', hx_swap="afterbegin")
+        hx_post=create, target_id='todo-list', hx_swap="afterbegin")
     frm = Form(*todos(order_by='priority'),
-               id='todo-list', cls='sortable', hx_post=reorder, hx_trigger="end")
+        id='todo-list', cls='sortable', hx_post=reorder, hx_trigger="end")
     card = Card(P('Drag/drop todos to reorder them'),
-                Ul(frm),
-                header=add, footer=Div(id='current-todo'))
+        Ul(frm),
+        header=add, footer=Div(id='current-todo'))
     return Title(title), Container(top, card)
 
 serve()

@@ -43,17 +43,17 @@ def Svg(*args, viewBox=None, h=None, w=None, height=None, width=None, xmlns="htt
 # %% #d6981d37
 @delegates(ft_hx)
 def ft_svg(tag: str, *c, transform=None, opacity=None, clip=None, mask=None, filter=None,
-           vector_effect=None, pointer_events=None, **kwargs):
+    vector_effect=None, pointer_events=None, **kwargs):
     "Create a standard `FT` element with some SVG-specific attrs"
     return ft_hx(tag, *c, transform=transform, opacity=opacity, clip=clip, mask=mask, filter=filter,
-           vector_effect=vector_effect, pointer_events=pointer_events, **kwargs)
+        vector_effect=vector_effect, pointer_events=pointer_events, **kwargs)
 
 # %% #6a790727
 @delegates(ft_svg)
 def Rect(width, height, x=0, y=0, fill=None, stroke=None, stroke_width=None, rx=None, ry=None, **kwargs):
     "A standard SVG `rect` element"
     return ft_svg('rect', width=width, height=height, x=x, y=y, fill=fill,
-                 stroke=stroke, stroke_width=stroke_width, rx=rx, ry=ry, **kwargs)
+        stroke=stroke, stroke_width=stroke_width, rx=rx, ry=ry, **kwargs)
 
 # %% #664cf47b
 @delegates(ft_svg)
@@ -103,11 +103,11 @@ def Polygon(*args, points=None, fill=None, stroke=None, stroke_width=None, **kwa
 # %% #d009943a
 @delegates(ft_svg)
 def Text(*args, x=0, y=0, font_family=None, font_size=None, fill=None, text_anchor=None,
-         dominant_baseline=None, font_weight=None, font_style=None, text_decoration=None, **kwargs):
+    dominant_baseline=None, font_weight=None, font_style=None, text_decoration=None, **kwargs):
     "A standard SVG `text` element"
     return ft_svg('text', *args, x=x, y=y, font_family=font_family, font_size=font_size, fill=fill,
-                 text_anchor=text_anchor, dominant_baseline=dominant_baseline, font_weight=font_weight,
-                 font_style=font_style, text_decoration=text_decoration, **kwargs)
+        text_anchor=text_anchor, dominant_baseline=dominant_baseline, font_weight=font_weight,
+        font_style=font_style, text_decoration=text_decoration, **kwargs)
 
 # %% #db8e4090
 class PathFT(FT):

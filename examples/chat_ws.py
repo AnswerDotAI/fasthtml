@@ -4,8 +4,8 @@ app = FastHTML(exts='ws')
 rt = app.route
 
 msgs = []
-@rt('/')
-def home():
+@rt
+def index():
     return Div(hx_ws_connect='/ws')(
         Div(Ul(*[Li(m) for m in msgs], id='msg-list')),
         Form(Input(id='msg'), id='form', hx_ws_send=True)

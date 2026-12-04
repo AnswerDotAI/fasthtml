@@ -1,4 +1,4 @@
-"""HTTP Basic Authentication middleware and logout helper for FastHTML apps."""
+'HTTP Basic Authentication middleware and logout helper for FastHTML apps.'
 
 import base64, binascii, re
 from fasthtml.core import *

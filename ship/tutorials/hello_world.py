@@ -4,7 +4,6 @@ app = FastHTML()
 rt = app.route
 
 @rt('/')
-def get():
-    return 'Hello, world!'
+def get(): return 'Hello, world!'
 
 serve()

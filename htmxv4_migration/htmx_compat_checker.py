@@ -33,8 +33,7 @@ class HtmxCompatIssue:
     target: int
     message: str
 
-def _const_bool(node):
-    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, bool) else None
+def _const_bool(node): return node.value if isinstance(node, ast.Constant) and isinstance(node.value, bool) else None
 
 def _call_name(node):
     if isinstance(node.func, ast.Name): return node.func.id
@@ -116,6 +115,5 @@ def htmx_compat_check(
 ):
     "Check FastHTML source for obvious htmx v2/v4 compatibility issues."
     issues = check_htmx_compat_path(path, target=target or None)
-    for p,issue in issues:
-        print(f'{p}:{issue.lineno}:{issue.col_offset + 1}: {issue.message}')
+    for p,issue in issues: print(f'{p}:{issue.lineno}:{issue.col_offset + 1}: {issue.message}')
     if issues: raise SystemExit(1)
