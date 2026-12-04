@@ -2,6 +2,17 @@
 
 <!-- do not remove -->
 
+## 0.15.2
+
+### New Features
+
+- Make path optional in FastHTML.ws and APIRouter.ws, and modernize routing and style across examples and docs ([#974](https://github.com/AnswerDotAI/fasthtml/pull/974)), thanks to [@jph00](https://github.com/jph00)
+
+### Bug Fixes
+
+- Fix APIRouter.__getattr__ fallback and migrate docs and layout to fastship ([#973](https://github.com/AnswerDotAI/fasthtml/pull/973)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.1
 
 ### New Features
