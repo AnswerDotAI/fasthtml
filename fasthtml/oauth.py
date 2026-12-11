@@ -159,7 +159,7 @@ def get_host(request):
 def redir_url(req, redir_path, scheme=None):
     "Get the redir url for the host in `request`"
     host = get_host(req)
-    scheme = 'http' if host.split(':')[0] in ("localhost", "127.0.0.1") else 'https'
+    if scheme is None: scheme = 'http' if host.split(':')[0] in ('localhost', '127.0.0.1') else 'https'
     return f"{scheme}://{host}{redir_path}"
 
 # %% #479878a6
@@ -190,10 +190,10 @@ async def parse_response_async(self:_AppClient, code, redirect_uri):
     "Get the token from the oauth2 server response"
     payload = dict(code=code, redirect_uri=redirect_uri, client_id=self.client_id,
         client_secret=self.client_secret, grant_type='authorization_code')
-    log.debug(f"OAuth token request: redirect_uri={redirect_uri}, code={code[:20]}...")
+    log.debug(f"OAuth token request: redirect_uri={redirect_uri}")
     async with httpx2.AsyncClient() as c:
         r = (await c.post(self.token_url, data=payload))
-        log.debug(f"OAuth response: {r.status_code} - {r.text}")
+        log.debug(f"OAuth response: {r.status_code}")
         r.raise_for_status()
     self.parse_request_body_response(r.text)
 
@@ -245,9 +245,7 @@ class OAuth:
             if not code:
                 session['oauth_error']=error
                 return RedirectResponse(self.error_path, status_code=303)
-            scheme = 'http' if url_match(req,self.http_patterns) or not self.https else 'https'
-            base_url = f"{scheme}://{get_host(req)}"
-            try: info = AttrDictDefault(await cli.retr_info_async(code, base_url+redir_path))
+            try: info = AttrDictDefault(await cli.retr_info_async(code, self.redir_url(req)))
             except httpx2.HTTPStatusError as e:
                 session['oauth_error'] = e.response.text
                 return RedirectResponse(self.error_path, status_code=303)

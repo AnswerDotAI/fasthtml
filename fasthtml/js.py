@@ -86,8 +86,8 @@ def SortableJS(
 ):
     src = """
 import {Sortable} from 'https://cdn.jsdelivr.net/npm/sortablejs/+esm';
-proc_htmx('%s', Sortable.create);
-""" % sel
+proc_htmx(%s, el => Sortable.create(el, {ghostClass: %s}));
+""" % (dumps(sel), dumps(ghost_class))
     return Script(src, type='module')
 
 # %% #3518340d

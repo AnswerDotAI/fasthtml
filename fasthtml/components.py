@@ -219,33 +219,34 @@ def show(ft, *rest, iframe=False, height='auto', style=None):
         display.display(display.HTML(res))
 
 # %% #1df362c7
+def _fill_input(attr, val):
+    typ = attr.get('type')
+    if typ=='checkbox': checked = attr['value'] in val if isinstance(val, list) else val
+    elif typ=='radio': checked = val and val==attr['value']
+    else:
+        attr['value'] = val
+        return
+    if checked: attr['checked'] = '1'
+    else: attr.pop('checked', None)
+
+def _select_options(options, val):
+    multi = isinstance(val, list)
+    values = val if multi else [val]
+    for opt in options:
+        if opt.tag!='option' or opt.get('value') not in values: continue
+        opt.selected = '1'
+        if not multi: break
+
 def _fill_item(item, obj):
-    if not isinstance(item,FT): return item
+    if not isinstance(item, FT): return item
     tag,cs,attr = item.list
-    if isinstance(cs,tuple): cs = tuple(_fill_item(o, obj) for o in cs)
-    name = attr.get('name', None)
-    val = None if name is None else obj.get(name, None)
-    if val is not None and not 'skip' in attr:
-        if tag=='input':
-            if attr.get('type', '') == 'checkbox':
-                if isinstance(val, list):
-                    if attr['value'] in val: attr['checked'] = '1'
-                    else: attr.pop('checked', '')
-                elif val: attr['checked'] = '1'
-                else: attr.pop('checked', '')
-            elif attr.get('type', '') == 'radio':
-                if val and val == attr['value']: attr['checked'] = '1'
-                else: attr.pop('checked', '')
-            else: attr['value'] = val
-        if tag=='textarea': cs=(val,)
-        if tag == 'select':
-            if isinstance(val, list):
-                for opt in cs:
-                    if opt.tag == 'option' and opt.get('value') in val: opt.selected = '1'
-            else:
-                option = next((o for o in cs if o.tag=='option' and o.get('value')==val), None)
-                if option: option.selected = '1'
-    return FT(tag,cs,attr,void_=item.void_)
+    if isinstance(cs, tuple): cs = tuple(_fill_item(o, obj) for o in cs)
+    name = attr.get('name')
+    if name is not None and 'skip' not in attr and (val := obj.get(name)) is not None:
+        if tag=='input': _fill_input(attr, val)
+        elif tag=='textarea': cs = (val,)
+        elif tag=='select': _select_options(cs, val)
+    return FT(tag, cs, attr, void_=item.void_)
 
 # %% #f0c83f26
 def fill_form(form:FT, obj)->FT:
@@ -279,45 +280,38 @@ __getattr__ = mk_getattr(ft_hx)
 
 # %% #afb0f65c
 _re_h2x_attr_key = re.compile(r'^[A-Za-z_-][\w-]*$')
+
+def _ft_attrs(attrs):
+    args,extra = [],{}
+    rev_map = {'class':'cls', 'for':'fr'}
+    for key,val in sorted(attrs.items(), key=lambda kv: kv[0]=='class'):
+        if isinstance(val, (tuple,list)): val = ' '.join(val)
+        key,val = rev_map.get(key, key),val or True
+        if _re_h2x_attr_key.match(key): args.append(f'{key.replace("-", "_")}={val!r}')
+        else: extra[key] = val
+    if extra: args.append(f'**{extra!r}')
+    return args
+
 def html2ft(html, attr1st=False):
     'Convert HTML to an `ft` expression'
     from bs4 import BeautifulSoup, Comment
-    rev_map = {'class': 'cls', 'for': 'fr'}
 
-    def _parse(elm, lvl=0, indent=4):
-        if isinstance(elm, str): return repr(elm.strip("\n")) if elm.strip() else ''
-        if isinstance(elm, list): return '\n'.join(_parse(o, lvl) for o in elm)
-        tag_name = elm.name.capitalize().replace("-", "_")
-        if tag_name=='[document]': return _parse(list(elm.children), lvl)
-        cts = elm.contents
-        cs = [repr(c.strip("\n")) if isinstance(c, str) else _parse(c, lvl+1)
-            for c in cts if str(c).strip()]
-        attrs, exotic_attrs  = [], {}
-        for key, value in sorted(elm.attrs.items(), key=lambda x: x[0]=='class'):
-            if value is None or value == True: value = True  # handle boolean attributes
-            elif isinstance(value,(tuple,list)): value = " ".join(value)
-            key, value = rev_map.get(key, key), value or True
-            if _re_h2x_attr_key.match(key): attrs.append(f'{key.replace("-", "_")}={value!r}')
-            else: exotic_attrs[key] = value
-        if exotic_attrs: attrs.append(f'**{exotic_attrs!r}')
-        spc = " "*lvl*indent
-        onlychild = not cts or (len(cts)==1 and isinstance(cts[0],str))
-        j = ', ' if onlychild else f',\n{spc}'
-        inner = j.join(filter(None, cs+attrs))
-        if onlychild:
-            if not attr1st: return f'{tag_name}({inner})'
-            else:
-                # respect attr1st setting
-                attrs = ', '.join(filter(None, attrs))
-                return f'{tag_name}({attrs})({cs[0] if cs else ""})'
-        if not attr1st or not attrs: return f'{tag_name}(\n{spc}{inner}\n{" "*(lvl-1)*indent})' 
-        inner_cs = j.join(filter(None, cs))
-        inner_attrs = ', '.join(filter(None, attrs))
-        return f'{tag_name}({inner_attrs})(\n{spc}{inner_cs}\n{" "*(lvl-1)*indent})'
+    def render(el, lvl):
+        if isinstance(el, str): return repr(el.strip('\n')) if el.strip() else ''
+        tag = el.name.capitalize().replace('-', '_')
+        cs = list(filter(None, (render(c, lvl+1) for c in el.contents)))
+        attrs = _ft_attrs(el.attrs)
+        inline = not el.contents or (len(el.contents)==1 and isinstance(el.contents[0], str))
+        if attr1st and (inline or attrs): tag += f"({', '.join(attrs)})"
+        else: cs += attrs
+        if inline: return f"{tag}({', '.join(cs)})"
+        indent = '    '*lvl
+        inner = (',\n'+indent).join(cs)
+        return f'{tag}(\n{indent}{inner}\n{indent[4:]})'
 
     soup = BeautifulSoup(html.strip(), 'html.parser')
     for c in soup.find_all(string=risinstance(Comment)): c.extract()
-    return _parse(soup, 1)
+    return '\n'.join(render(c, 1) for c in soup.children)
 
 # %% #c6203402
 def sse_message(elm, event='message'):
