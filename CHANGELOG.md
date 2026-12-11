@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.3
+
+### New Features
+
+- Refactor param lookup, `fill_form`, and html2ft; rename `is_full_page` to `needs_page_shell`; fix SortableJS and OAuth `redir_url` ([#975](https://github.com/AnswerDotAI/fasthtml/issues/975))
+
+
 ## 0.15.2
 
 ### New Features
