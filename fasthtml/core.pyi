@@ -323,7 +323,7 @@ def _wrap_ex(f, status_code, hdrs, ftrs, htmlkw, bodykw, body_wrap):
     """Wrap exception handler with FastHTML request processing"""
     ...
 
-def qp(p: str, **kw) -> str:
+def qp(p: str, /, **kw) -> str:
     """Add parameters kw to path p"""
     ...
 def_htmx_cfg = dict(metaCharacter='-', defaultTimeout=0, noSwap=[204, 304, '4xx', '5xx'])
