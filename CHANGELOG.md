@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.5
+
+### Bug Fixes
+
+- Normalize unix: URLs in proxy_websocket ([#979](https://github.com/AnswerDotAI/fasthtml/pull/979)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.4
 
 ### New Features
