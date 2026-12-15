@@ -119,7 +119,7 @@ async def proxy_websocket(
 ):
     "Relay text and binary frames until either peer disconnects."
     try:
-        ws_url, uds = split_uds_url(url)
+        ws_url, uds = split_uds_url(norm_uds_url(url, 'ws+unix'))
         kw = dict(additional_headers=httpx2.Headers(headers).multi_items(),
             subprotocols=websocket.scope['subprotocols'] or None, max_size=None)
         async with (websockets.unix_connect(uds, ws_url, **kw) if uds else websockets.connect(ws_url, **kw)) as target:

@@ -85,6 +85,7 @@ def test_proxy():
     upstream = Starlette(routes=[
         Route('/', echo_http, methods=['GET', 'PATCH']),
         Route('/{path:path}', echo_http, methods=['GET', 'PATCH']),
+        WebSocketRoute('/', echo_ws),
         WebSocketRoute('/ws', echo_ws),
     ])
     with running_server(upstream) as url:
@@ -151,6 +152,8 @@ def test_proxy():
                     assert e.headers['content-type'].startswith('text/plain')
     if sys.platform != 'win32':
         with tempfile.TemporaryDirectory(dir='/tmp') as td, running_server(upstream, Path(td)/'u.sock') as uurl:
-            with TestClient(Starlette(routes=proxy_routes('/u', uurl, ws=True))) as up:
+            routes = [*proxy_routes('/u', uurl, ws=True), WebSocketRoute('/direct', lambda ws: proxy_websocket(ws, uurl))]
+            with TestClient(Starlette(routes=routes)) as up:
                 assert up.get('/u/hi').headers['x-path'] == '/hi'
                 with up.websocket_connect('/u/ws', subprotocols=['echo']) as ws: assert ws.receive_text() == ''
+                with up.websocket_connect('/direct', subprotocols=['echo']) as ws: assert ws.receive_text() == ''
