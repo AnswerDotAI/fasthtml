@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.4
+
+### New Features
+
+- Add Unix domain socket support to HTTP and WebSocket proxy ([#978](https://github.com/AnswerDotAI/fasthtml/pull/978)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.3
 
 ### New Features
