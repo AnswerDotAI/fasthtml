@@ -1,6 +1,7 @@
 from fasthtml.common import *
 from starlette.testclient import TestClient, WebSocketDenialResponse
-import httpx2, socket, uvicorn
+import httpx2, socket, sys, tempfile, uvicorn
+from fastcore.net import start_server
 from fasthtml.proxy import ProxyResponse, proxy_headers, proxy_routes, proxy_websocket
 from contextlib import contextmanager
 from threading import Thread
@@ -45,14 +46,14 @@ def test_toasts():
         assert 'id="fh-toast-container"' in res.text
 
 @contextmanager
-def running_server(app):
-    with socket.create_server(('127.0.0.1', 0)) as sock:
+def running_server(app, uds=None):
+    with (start_server(str(uds)) if uds else socket.create_server(('127.0.0.1', 0))) as sock:
         server = uvicorn.Server(uvicorn.Config(app, port=0, log_level='error'))
         thread = Thread(target=server.run, kwargs=dict(sockets=[sock]), daemon=True)
         thread.start()
-        url = f'http://127.0.0.1:{sock.getsockname()[1]}'
+        url = f'UNIX://{uds}/' if uds else f'http://127.0.0.1:{sock.getsockname()[1]}'
         try:
-            httpx2.get(url, timeout=5).raise_for_status()
+            with httpx2.Client(transport=httpx2.HTTPTransport(uds=str(uds)) if uds else None, timeout=5) as c: c.get('http://localhost/' if uds else url).raise_for_status()
             yield url
         finally:
             server.should_exit = True
@@ -148,3 +149,8 @@ def test_proxy():
                 except WebSocketDenialResponse as e:
                     assert (e.status_code, e.text) == (status, f'denied {status}')
                     assert e.headers['content-type'].startswith('text/plain')
+    if sys.platform != 'win32':
+        with tempfile.TemporaryDirectory(dir='/tmp') as td, running_server(upstream, Path(td)/'u.sock') as uurl:
+            with TestClient(Starlette(routes=proxy_routes('/u', uurl, ws=True))) as up:
+                assert up.get('/u/hi').headers['x-path'] == '/hi'
+                with up.websocket_connect('/u/ws', subprotocols=['echo']) as ws: assert ws.receive_text() == ''
