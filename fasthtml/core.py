@@ -419,16 +419,16 @@ def decode_uri(s):
     return unquote(arg), {k:v[0] for k,v in parse_qs(kw).items()}
 
 # %% #bc323fd4
-def qp(p:str, **kw) -> str:
+def qp(p:str, /, **kw) -> str:
     "Add parameters kw to path p"
     def _sub(m):
         pre,post = m.groups()
         if pre not in kw: return f'{{{pre}{post or ""}}}'
         pre = kw.pop(pre)
-        return '' if pre in (False,None) else str(pre)
+        return '' if pre is None or pre is False else str(pre)
     p = re.sub(r'\{([^:}]+)(:.+?)?}', _sub, p)
     # encode query params
-    return p + ('?' + urlencode({k:'' if v in (False,None) else v for k,v in kw.items()},doseq=True) if kw else '')
+    return p + ('?' + urlencode({k:'' if v is None or v is False else v for k,v in kw.items()},doseq=True) if kw else '')
 
 # %% #b80ce139
 from starlette.convertors import StringConvertor
