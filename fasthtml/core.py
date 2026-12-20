@@ -885,8 +885,8 @@ def _mk_locfunc(f, p, app=None):
             update_wrapper(self, f)
             self.app = app
 
-        def __call__(self, *args, **kw): return f(*args, **kw)
-        def to(self, **kw): return qp(p, **kw)
+        def __call__(self, /, *args, **kw): return f(*args, **kw)
+        def to(self, /, **kw): return qp(p, **kw)
         def __str__(self): return p
 
     return _lf()
