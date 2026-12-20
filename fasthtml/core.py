@@ -582,7 +582,6 @@ async def _wrap_call(f, req, params):
     return await _handle(f, **wreq)
 
 # %% #b0d1cbbf
-# chkstyle: skip
 htmx_exts = {
     "morph": "https://cdn.jsdelivr.net/npm/idiomorph@0.7.3/dist/idiomorph-ext.min.js",
     "head-support": "https://cdn.jsdelivr.net/npm/htmx-ext-head-support@2.0.4/head-support.js",
