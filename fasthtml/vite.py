@@ -15,6 +15,7 @@ __all__ = ['vite_headers', 'add_vite']
 
 import asyncio, json, subprocess
 from pathlib import Path
+from fastcore.net import wait_port_async
 from .components import Link, Script
 from .core import FastHTML, StaticImmutable
 
@@ -62,14 +63,7 @@ def add_vite(
                 '--base', f'/{dirname}/', '--logLevel', 'warn', cwd=pwd)
             try:
                 async with asyncio.timeout(10):
-                    while True:
-                        if proc.returncode is not None: raise RuntimeError(f'Vite exited with status {proc.returncode}')
-                        try:
-                            _,w = await asyncio.open_connection('127.0.0.1', port)
-                            w.close()
-                            await w.wait_closed()
-                            break
-                        except OSError: await asyncio.sleep(0.05)
+                    await wait_port_async(port, host='127.0.0.1', proc=proc)
                 app.hdrs[0:0] = [Script(type='module', src=f'{url}/@vite/client'),
                     Script(type='module', src=f'{url}/src/{entry_file}')]
                 async with previous(app) as state: yield state

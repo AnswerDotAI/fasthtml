@@ -40,7 +40,7 @@ PROXY_METHODS = ('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS')
 
 _clients = WeakKeyDictionary()
 
-def _proxy_client(uds=None):
+def _proxy_client(uds):
     loop = asyncio.get_running_loop()
     per = _clients.setdefault(loop, {})
     client = per.get(uds)

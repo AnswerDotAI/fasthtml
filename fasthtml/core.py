@@ -81,6 +81,7 @@ from email.utils import format_datetime
 
 from .starlette import *
 from python_multipart.exceptions import MultipartParseError
+from python_multipart.multipart import parse_options_header
 
 # %% #19d3f2a7
 def _params(f): return signature_ex(f, True).parameters
@@ -117,7 +118,7 @@ class HtmxHeaders:
     boosted:str|None=None; current_url:str|None=None; history_restore_request:str|None=None; prompt:str|None=None
     request:str|None=None; request_type:str|None=None; source:str|None=None; target:str|None=None; 
     trigger_name:str|None=None; trigger:str|None=None
-    def __bool__(self): return any(hasattr(self,o) for o in htmx_hdrs)
+    def __bool__(self): return any(getattr(self,o) is not None for o in htmx_hdrs)
 
 def _get_header(h, k):
     k = k.lower()
@@ -165,12 +166,8 @@ def _fix_anno(t, o):
 # %% #c58ccadb
 def _form_arg(k, v, d):
     "Get type by accessing key `k` from `d`, and use to cast `v`"
-    if v is None: return
-    if not isinstance(v, (str,list,tuple)): return v
-    # This is the type we want to cast `v` to
-    anno = d.get(k, None)
-    if not anno: return v
-    return _fix_anno(anno, v)
+    if isinstance(v, (str,list,tuple)) and (anno := d.get(k)): return _fix_anno(anno, v)
+    return v
 
 # %% #5fc04751
 @dataclass
@@ -220,16 +217,15 @@ DEF_MAXPART = 100*1024*1024
 # %% #42c9cea0
 async def parse_form(req: Request) -> FormData:
     "Starlette errors on empty multipart/json forms and 500s on malformed multipart, so this handles those situations"
-    ctype = req.headers.get("Content-Type", "")
+    ctype,params = parse_options_header(req.headers.get("Content-Type"))
     maxpart = getattr(req, "max_part_size", DEF_MAXPART)
-    if ctype.startswith("multipart/form-data"):
-        try: boundary = ctype.split("boundary=")[1].strip()
-        except IndexError: raise HTTPException(400, "Invalid form-data: no boundary")
-        if int(req.headers.get("Content-Length", "0")) <= len(boundary) + 6: return FormData()
+    if ctype == b'multipart/form-data':
+        if not (boundary := params.get(b'boundary')): raise HTTPException(400, "Invalid form-data: no boundary")
+        if (size := req.headers.get("Content-Length")) and int(size) <= len(boundary) + 6: return FormData()
         try: return await req.form(max_part_size=maxpart)
         except MultipartParseError as e: raise HTTPException(400, f"Invalid form-data: {e}")
     body = await req.body()  # Cache body for non-multipart request types
-    if ctype == 'application/json':
+    if ctype == b'application/json':
         try: res = await req.json() if body else {}
         except ValueError: raise HTTPException(400, "Invalid JSON body")
         if not isinstance(res, dict): raise HTTPException(400, "JSON body must be an object")
@@ -336,14 +332,12 @@ async def _wrap_req(req, params):
     return await _find_ps(req, data, req.headers, params)
 
 # %% #7a661bfa
+def _flat(items, types):
+    return tuple(x for item in items for x in (item if isinstance(item, types) else (item,)))
+
 def flat_xt(lst):
     "Flatten lists"
-    result = []
-    if isinstance(lst,(FT,str)): lst=[lst]
-    for item in lst:
-        if isinstance(item, (list,tuple)): result.extend(item)
-        else: result.append(item)
-    return tuple(result)
+    return (lst,) if isinstance(lst, (FT,str)) else _flat(lst, (list,tuple))
 
 # %% #aacff5ac
 class Beforeware:
@@ -368,26 +362,22 @@ async def _send_ws(ws, resp):
     await ws.send_text(res)
 
 def _ws_endp(recv, conn=None, disconn=None):
-    cls = type('WS_Endp', (WebSocketEndpoint,), {"encoding":"text"})
-
     async def _generic_handler(handler, ws, data=None):
         try:
             wd = await _wrap_ws(ws, loads(data) if data else {}, _params(handler))
             resp = await _handle(handler, **wd)
-            if resp: await _send_ws(ws, resp)
+            await _send_ws(ws, resp)
         except ValueError as e: await ws.send_text(str(e))
 
-    async def _connect(self, ws):
-        await ws.accept()
-        await _generic_handler(conn, ws)
-
-    async def _disconnect(self, ws, close_code): await _generic_handler(disconn, ws)
-    async def _recv(self, ws, data): await _generic_handler(recv, ws, data)
-
-    if    conn: cls.on_connect    = _connect
-    if disconn: cls.on_disconnect = _disconnect
-    cls.on_receive = _recv
-    return cls
+    class WS_Endp(WebSocketEndpoint):
+        encoding = 'text'
+        async def on_connect(self, ws):
+            await ws.accept()
+            if conn: await _generic_handler(conn, ws)
+        async def on_disconnect(self, ws, close_code):
+            if disconn: await _generic_handler(disconn, ws)
+        async def on_receive(self, ws, data): await _generic_handler(recv, ws, data)
+    return WS_Endp
 
 # %% #5b0e7677
 def EventStream(s, headers=None):
@@ -481,13 +471,7 @@ _iter_typs = (tuple,list,map,filter,range,types.GeneratorType)
 # %% #a407dc0e
 def flat_tuple(o):
     "Flatten nested iterables into a single tuple"
-    result = []
-    if not isinstance(o,_iter_typs): o=[o]
-    o = list(o)
-    for item in o:
-        if isinstance(item, _iter_typs): result.extend(list(item))
-        else: result.append(item)
-    return tuple(result)
+    return _flat(list(o), _iter_typs) if isinstance(o, _iter_typs) else (o,)
 
 # %% #d36402e6
 def noop_body(c, req):
@@ -518,13 +502,8 @@ def _part_resp(req, resp):
     tasks,resp = partition(resp, risinstance(BackgroundTask))
     kw = {"headers": {"vary": "HX-Request, HX-History-Restore-Request"}}
     if http_hdrs: kw['headers'] |= {o.k:str(o.v) for o in http_hdrs}
-    if tasks:
-        ts = BackgroundTasks()
-        for t in tasks: ts.tasks.append(t)
-        kw['background'] = ts
-    resp = tuple(resp)
-    if len(resp)==1: resp = resp[0]
-    return resp,kw
+    if tasks: kw['background'] = BackgroundTasks(tasks)
+    return (resp[0] if len(resp)==1 else tuple(resp)),kw
 
 # %% #da449a7b
 def _canonical(req):
@@ -582,7 +561,6 @@ async def _wrap_call(f, req, params):
     return await _handle(f, **wreq)
 
 # %% #b0d1cbbf
-# chkstyle: skip
 htmx_exts = {
     "morph": "https://cdn.jsdelivr.net/npm/idiomorph@0.7.3/dist/idiomorph-ext.min.js",
     "head-support": "https://cdn.jsdelivr.net/npm/htmx-ext-head-support@2.0.4/head-support.js",
@@ -876,9 +854,7 @@ def _add_ws(self:FastHTML, func, path, conn, disconn, name, middleware):
     route = WebSocketRoute(p, endpoint=endp, name=n, middleware=middleware)
     route.methods = ['ws']
     self.add_route(route)
-    lf = _mk_locfunc(func, p, app=self)
-    lf.__routename__ = n
-    return lf
+    return _mk_locfunc(func, p, n, self)
 
 # %% #669e76eb
 @patch
@@ -894,12 +870,12 @@ def add_websocket_route(self:FastHTML, path, func, conn=None, disconn=None, name
     return self._add_ws(func, path, conn, disconn, name=name, middleware=middleware)
 
 # %% #919618c3
-def _mk_locfunc(f, p, app=None):
+def _mk_locfunc(f, p, name, app=None):
     "Create a location function wrapper with route path and to() method"
     class _lf:
         def __init__(self):
             update_wrapper(self, f)
-            self.app = app
+            self.app,self.__routename__ = app,name
 
         def __call__(self, *args, **kw): return f(*args, **kw)
         def to(self, **kw): return qp(p, **kw)
@@ -913,43 +889,32 @@ def nested_name(f):
     return f.__qualname__.replace('.<locals>.', '_')
 
 # %% #daafe4fc
-@patch
-def _add_routes(self:FastHTML, cls, path, methods, name, include_in_schema, body_wrap, host=None, before:Optional[Callable|tuple]=None):
-    "Add HTTP routes from methods on endpoint class `cls`"
-    assert not methods, '`methods` is not supported for class route groups; define HTTP methods as class methods instead'
-    lf = _mk_locfunc(cls, path, app=self)
-    lf.__routename__ = name
-    for meth in all_meths:
-        handler = getattr(cls, meth, None)
-        if handler: self._add_route(handler, path, meth, name, include_in_schema, body_wrap, host=host, before=before)
-    return lf
-
-# %% #3710e48b
 def _route_pn(func, path, name):
     "Infer route name/function name/path from an endpoint or endpoint class"
     fn = nested_name(func)
     if isinstance(func, type): fn = fn[0].lower()+fn[1:]
-    p = None if callable(path) else path
-    if not name: name = fn
-    if not p: p = '/'+('' if fn=='index' else fn)
-    return name,fn,p
+    if not path or callable(path): path = '/'+('' if fn=='index' else fn)
+    return name or fn,fn,path
 
+# %% #3710e48b
 @patch
 def _add_route(self:FastHTML, func, path, methods, name, include_in_schema, body_wrap, host=None, before:Optional[Callable|tuple]=None):
     "Add HTTP route to FastHTML app with automatic method detection"
     n,fn,p = _route_pn(func, path, name)
-    if isinstance(func, type): return self._add_routes(func, p, methods, n, include_in_schema, body_wrap, host=host, before=before)
-    default_m = not methods and not (fn in all_meths and p is not None)
-    if methods: m = [methods] if isinstance(methods,str) else methods
-    elif fn in all_meths and p is not None: m = [fn]
-    else: m = ['get','post']
-    endp = self._endp(func, body_wrap or self.body_wrap, before=before)
-    route = HostRoute(p, endpoint=endp, methods=m, name=n, include_in_schema=include_in_schema, host=host)
-    route._default_methods = default_m
-    self.add_route(route)
-    lf = _mk_locfunc(func, p, app=self)
-    lf.__routename__ = n
-    return lf
+    if isinstance(func, type):
+        assert not methods, '`methods` is not supported for class route groups; define HTTP methods as class methods instead'
+        for meth in all_meths:
+            if handler := getattr(func, meth, None):
+                self._add_route(handler, p, meth, n, include_in_schema, body_wrap, host, before)
+    else:
+        default_m = not methods and fn not in all_meths
+        if not methods: methods = [fn] if fn in all_meths else ['get','post']
+        elif isinstance(methods, str): methods = [methods]
+        endp = self._endp(func, body_wrap or self.body_wrap, before=before)
+        route = HostRoute(p, endpoint=endp, methods=methods, name=n, include_in_schema=include_in_schema, host=host)
+        route._default_methods = default_m
+        self.add_route(route)
+    return _mk_locfunc(func, p, n, self)
 
 # %% #f5cb2c2b
 @patch
@@ -1063,19 +1028,17 @@ class APIRouter:
         self.prefix = prefix if prefix else ""
         self.body_wrap = body_wrap
 
-    def _wrap_func(self, func, path=None, name=None):
-        wrapped = _mk_locfunc(func, path)
-        wrapped.__routename__ = name
-        # If you are using def get/post/etc method names, this approach is not supported
-        if name not in all_meths: setattr(self.rt_funcs, name, wrapped)
-        return wrapped
+    def _wrap_func(self, func, path, name):
+        n,_,p = _route_pn(func, path, name)
+        p = self.prefix + p
+        wrapped = _mk_locfunc(func, p, n)
+        if n not in all_meths: setattr(self.rt_funcs, n, wrapped)
+        return p,n,wrapped
 
     def __call__(self, path:str=None, methods=None, name=None, include_in_schema=True, body_wrap=None):
         "Add a route at `path`"
         def f(func):
-            n,_,p = _route_pn(func, path, name)
-            p = self.prefix + p
-            wrapped = self._wrap_func(func, p, n)
+            p,n,wrapped = self._wrap_func(func, path, name)
             self.routes.append((func, p, methods, n, include_in_schema, body_wrap or self.body_wrap))
             return wrapped
         return f(path) if callable(path) else f
@@ -1092,9 +1055,7 @@ class APIRouter:
     def ws(self, path:str=None, conn=None, disconn=None, name=None, middleware=None):
         "Add a websocket route at `path` (defaults to the function name)"
         def f(func=noop):
-            n,_,p = _route_pn(func, path, name)
-            p = self.prefix + p
-            wrapped = self._wrap_func(func, p, n)
+            p,n,wrapped = self._wrap_func(func, path, name)
             self.wss.append((func, p, conn, disconn, n, middleware))
             return wrapped
         return f(path) if callable(path) else f
@@ -1214,7 +1175,7 @@ class MiddlewareBase:
     "Base for middleware: passes non-http/ws scopes through, else returns the `HTTPConnection`"
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] in ("http", "websocket"): return HTTPConnection(scope)
-        await self._app(scope, receive, send)
+        await self.app(scope, receive, send)
         
 
 # %% #83a20f93
