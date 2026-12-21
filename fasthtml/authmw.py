@@ -1,6 +1,6 @@
 'HTTP Basic Authentication middleware and logout helper for FastHTML apps.'
 
-import base64, binascii, re
+import base64, re
 from fasthtml.core import *
 from fasthtml.starlette import *
 from typing import Mapping
@@ -16,28 +16,26 @@ class BasicAuthMiddleware(MiddlewareBase):
         skip=None # Regex path patterns (anchored with `$`) exempt from auth
     ): self.app,self.cb,self.skip = app,cb,skip or []
 
-    async def _resp(self, scope, receive, send, resp):
-        await (send({"type": "websocket.close", "code": 1000}) if scope["type"]=="websocket" else resp(scope, receive, send))
-
     async def __call__(self, scope, receive, send) -> None:
         conn = await super().__call__(scope, receive, send)
         if not conn: return
-        request = Request(scope, receive)
-        if not any(re.match(o+'$', request.url.path) for o in self.skip):
-            res = await self.authenticate(conn)
+        if not any(re.match(o+'$', conn.url.path) for o in self.skip):
+            try: res = await self.authenticate(conn)
+            except AuthenticationError: res = None
             if not res: res = Response('not authenticated', status_code=401, headers=auth_hdrs)
-            if isinstance(res, Response): return await self._resp(scope, receive, send, res)
+            if isinstance(res, Response):
+                if scope["type"]=="websocket": return await send({"type":"websocket.close", "code":1000})
+                return await res(scope, receive, send)
             scope["auth"] = res
         await self.app(scope, receive, send)
 
     async def authenticate(self, conn):
-        if "Authorization" not in conn.headers: return
-        auth = conn.headers["Authorization"]
+        if not (auth := conn.headers.get("Authorization")): return
         try:
             scheme, credentials = auth.split()
             if scheme.lower() != 'basic': return
             decoded = base64.b64decode(credentials).decode("ascii")
-        except (ValueError, UnicodeDecodeError, binascii.Error) as exc: raise AuthenticationError('Invalid credentials')
+        except ValueError: raise AuthenticationError('Invalid credentials')
         user, _, pwd = decoded.partition(":")
         if self.cb(user,pwd): return user
 

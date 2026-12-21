@@ -41,7 +41,7 @@ Handler parameters are filled from the request: each is looked up in path, cooki
 See the [Handling Handlers tutorial](https://www.fastht.ml/docs/ref/handlers.md) for worked examples of the above.
 
 Docs: https://www.fastht.ml/docs/api/core.md"""
-__all__ = ['empty', 'htmx_hdrs', 'fh_cfg', 'htmx_resps', 'DEF_MAXPART', 'htmx_exts', 'htmxsrc', 'htmx4src', 'fhjsscr', 'surrsrc', 'scopesrc', 'viewport', 'charset', 'def_htmx_cfg', 'cors_allow', 'iframe_scr', 'all_meths', 'devtools_loc', 'parsed_date', 'snake2hyphens', 'HtmxHeaders', 'HttpHeader', 'HtmxResponseHeaders', 'form2dict', 'parse_form', 'ApiReturn', 'JSONResponse', 'flat_xt', 'Beforeware', 'EventStream', 'signal_shutdown', 'uri', 'decode_uri', 'flat_tuple', 'noop_body', 'respond', 'is_full_page', 'Redirect', 'get_key', 'qp', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name', 'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie', 'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase', 'FtResponse', 'unqid']
+__all__ = ['empty', 'htmx_hdrs', 'fh_cfg', 'htmx_resps', 'DEF_MAXPART', 'htmx_exts', 'htmxsrc', 'htmx4src', 'fhjsscr', 'surrsrc', 'scopesrc', 'viewport', 'charset', 'def_htmx_cfg', 'cors_allow', 'iframe_scr', 'all_meths', 'devtools_loc', 'parsed_date', 'snake2hyphens', 'HtmxHeaders', 'HttpHeader', 'HtmxResponseHeaders', 'form2dict', 'parse_form', 'ApiReturn', 'JSONResponse', 'flat_xt', 'Beforeware', 'EventStream', 'signal_shutdown', 'uri', 'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'Redirect', 'get_key', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name', 'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie', 'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase', 'FtResponse', 'unqid']
 import json, uuid, inspect, types, asyncio, logging, random, contextlib, itsdangerous, hashlib, signal, subprocess
 from uuid import uuid5, NAMESPACE_URL
 from fastcore.utils import *
@@ -65,6 +65,7 @@ from base64 import b64encode, b64decode
 from email.utils import format_datetime
 from .starlette import *
 from python_multipart.exceptions import MultipartParseError
+from python_multipart.multipart import parse_options_header
 
 def _params(f):
     ...
@@ -105,7 +106,10 @@ def _get_htmx(h):
 def _mk_list(t, v):
     ...
 fh_cfg = AttrDict(indent=True)
-_special_names = {'ws', 'request', 'session', 'scope', 'data', 'htmx', 'app', 'state', 'auth', 'send', 'api', 'body', 'hdrs', 'ftrs', 'bodykw', 'htmlkw', 'resp', 'self'}
+_special_names = {'request', 'session', 'scope', 'data', 'htmx', 'app', 'state', 'auth', 'send', 'api', 'body', 'hdrs', 'ftrs', 'bodykw', 'htmlkw', 'resp', 'self'}
+
+def _param_name(arg):
+    ...
 
 def _check_anno(arg, anno):
     """Check for common annotation issues; returns warning string or None"""
@@ -180,14 +184,26 @@ class JSONResponse(JSONResponseOrig):
     def render(self, content: Any) -> bytes:
         ...
 
+async def _named_param(name, conn, data, hdrs):
+    ...
+
+def _field_values(conn, data, hdrs, arg):
+    ...
+
+def _field_param(conn, data, hdrs, arg, p):
+    ...
+
 async def _find_p(conn, data, hdrs, arg: str, p: Parameter):
-    """In `data` find param named `arg` of type in `p` (`arg` is ignored for body types)"""
+    """Resolve a handler parameter from its annotation, a special name, or a request field."""
     ...
 
 async def _find_ps(conn, data, hdrs, params):
     ...
 
 async def _wrap_req(req, params):
+    ...
+
+def _flat(items, types):
     ...
 
 def flat_xt(lst):
@@ -230,6 +246,10 @@ def uri(_arg, **kwargs):
 def decode_uri(s):
     """Decode a URI created by `uri()` back into argument and keyword dict"""
     ...
+
+def qp(p: str, **kw) -> str:
+    """Add parameters kw to path p"""
+    ...
 from starlette.convertors import StringConvertor
 StringConvertor.regex = '[^/]*'
 
@@ -267,8 +287,8 @@ def respond(req, heads, bdy):
     """Default FT response creation function"""
     ...
 
-def is_full_page(req, resp):
-    """Check if response should be rendered as full page or fragment"""
+def needs_page_shell(req, resp):
+    """Should FastHTML wrap `resp` in an HTML document?"""
     ...
 
 def _part_resp(req, resp):
@@ -321,10 +341,6 @@ def _list(o):
 
 def _wrap_ex(f, status_code, hdrs, ftrs, htmlkw, bodykw, body_wrap):
     """Wrap exception handler with FastHTML request processing"""
-    ...
-
-def qp(p: str, **kw) -> str:
-    """Add parameters kw to path p"""
     ...
 def_htmx_cfg = dict(metaCharacter='-', defaultTimeout=0, noSwap=[204, 304, '4xx', '5xx'])
 
@@ -413,10 +429,6 @@ class FastHTML(Starlette):
         """Add a websocket route at `path` (Starlette-compatible API)"""
         ...
 
-    def _add_routes(self, cls, path, methods, name, include_in_schema, body_wrap, host=None, before: Optional[Callable | tuple]=None):
-        """Add HTTP routes from methods on endpoint class `cls`"""
-        ...
-
     def _add_route(self, func, path, methods, name, include_in_schema, body_wrap, host=None, before: Optional[Callable | tuple]=None):
         """Add HTTP route to FastHTML app with automatic method detection"""
         ...
@@ -444,7 +456,7 @@ class FastHTML(Starlette):
         ...
 
     def get_client(self, asink=False, **kw):
-        """Get an httpx client with session cookes set from `**kw`"""
+        """Get an httpx client with session cookies set from `**kw`"""
         ...
 
     def decode_session(self, cookie):
@@ -468,7 +480,10 @@ class HostRoute(Route):
         ...
 all_meths = 'get post put delete patch head trace options'.split()
 
-def _mk_locfunc(f, p, app=None):
+def _before_funcs(app_before, route_before, req):
+    ...
+
+def _mk_locfunc(f, p, name, app=None):
     """Create a location function wrapper with route path and to() method"""
     ...
 
@@ -533,7 +548,7 @@ class APIRouter:
     def __init__(self, prefix: str | None=None, body_wrap=noop_body):
         ...
 
-    def _wrap_func(self, func, path=None, name=None):
+    def _wrap_func(self, func, path, name):
         ...
 
     def __call__(self, path: str=None, methods=None, name=None, include_in_schema=True, body_wrap=None):
@@ -617,7 +632,7 @@ class FtResponse:
 def unqid(seeded=False):
     """Random unique id, base64-encoded and prefixed with '_' so it's usable as an HTML id"""
     ...
-
-def _add_ids(s):
-    ...
 devtools_loc = '/.well-known/appspecific/com.chrome.devtools.json'
+
+def _session_cookies(app, values):
+    ...
