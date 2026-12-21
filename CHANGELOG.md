@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.6
+
+### Bug Fixes
+
+- Fix request parsing and authentication ([#981](https://github.com/AnswerDotAI/fasthtml/pull/981)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.5
 
 ### Bug Fixes
