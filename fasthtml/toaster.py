@@ -1,7 +1,7 @@
 'Session-backed toast notifications with HTMX injection for FastHTML apps.'
 
 from fastcore.xml import FT
-from fasthtml.core import FtResponse
+from fasthtml.core import FtResponse, needs_page_shell
 from fasthtml.components import *
 from fasthtml.xtend import *
 
@@ -79,8 +79,7 @@ def toast_after(resp, req, sess):
         sess['toast_duration'] = req.app.state.toast_duration
         if req.app.htmx4:
             content = _toast_content(sess)
-            fragment = 'hx-request' in req.headers and 'hx-history-restore-request' not in req.headers
-            res = Append(f'#{tcid}', *content) if fragment else Div(*content, id=tcid)
+            res = Div(*content, id=tcid) if needs_page_shell(req) else Append(f'#{tcid}', *content)
         else: res = render_toasts(sess)
         req.injects.append(res)
 

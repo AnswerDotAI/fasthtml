@@ -84,7 +84,7 @@ from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import parse_options_header
 
 # %% #19d3f2a7
-def _params(f): return signature_ex(f, True).parameters
+def _params(f): return signature_ex(f, True).parameters.values()
 
 empty = Parameter.empty
 
@@ -240,8 +240,7 @@ async def _from_body(conn, p, data):
     data = dict(data) | getattr(conn, 'path_params', {})
     ctor = getattr(anno, '__from_request__', None)
     if ctor:
-        ps = {k:v for k,v in _params(ctor).items() if k != 'cls'}
-        kwargs = await _find_ps(conn, data, conn.headers, ps)
+        kwargs = await _find_ps(conn, data, conn.headers, (o for o in _params(ctor) if o.name != 'cls'))
         return await maybe_await(ctor(**kwargs))
     d = _annotations(anno)
     if d: data = {k.replace('-', '_'):v for k,v in data.items()} | data
@@ -292,11 +291,11 @@ def _field_values(conn, data, hdrs, arg):
     yield _formitem(data, arg)
     if isinstance(vals := data.get('values'), dict): yield _formitem(vals, arg)  # HTMX 4 form data
 
-def _field_param(conn, data, hdrs, arg, p):
-    vals = _field_values(conn, data, hdrs, arg)
+def _field_param(conn, data, hdrs, p):
+    vals = _field_values(conn, data, hdrs, p.name)
     val = next((v for v in vals if v is not None and v is not empty), p.default)
     if val is empty:
-        msg = f"Missing required field: {arg}"
+        msg = f"Missing required field: {p.name}"
         if isinstance(conn, Request): raise HTTPException(400, msg)
         raise ValueError(msg)
     try: return _fix_anno(p.annotation, val)
@@ -305,9 +304,9 @@ def _field_param(conn, data, hdrs, arg, p):
         raise
 
 # %% #6de21da6
-async def _find_p(conn, data, hdrs, arg:str, p:Parameter):
+async def _find_p(conn, data, hdrs, p:Parameter):
     "Resolve a handler parameter from its annotation, a special name, or a request field."
-    anno = p.annotation
+    arg,anno = p.name,p.annotation
     if isinstance(anno, type) and not isinstance(anno, GenericAlias):
         if issubclass(anno, HtmxHeaders): return _get_htmx(hdrs)
         if issubclass(anno, Starlette): return conn.scope['app']
@@ -319,12 +318,12 @@ async def _find_p(conn, data, hdrs, arg:str, p:Parameter):
             return await _from_body(conn, p, data)
     if (msg := _check_anno(arg, anno)): return warn(msg)
     if anno is empty: return await _named_param(_param_name(arg), conn, data, hdrs)
-    return _field_param(conn, data, hdrs, arg, p)
+    return _field_param(conn, data, hdrs, p)
 
 # %% #bf42edad
 async def _find_ps(conn, data, hdrs, params):
     if conn.query_params: data |= dict(conn.query_params)
-    return {arg:await _find_p(conn, data, hdrs, arg, p) for arg,p in params.items()}
+    return {p.name:await _find_p(conn, data, hdrs, p) for p in params}
 
 # %% #090f1f0f
 async def _wrap_req(req, params):
@@ -488,7 +487,7 @@ def respond(req, heads, bdy):
     return Html(Head(*heads, *flat_xt(req.hdrs)), body, **req.htmlkw)
 
 # %% #b2007479
-def needs_page_shell(req, resp):
+def needs_page_shell(req, resp=()):
     "Should FastHTML wrap `resp` in an HTML document?"
     if resp and any(getattr(o, 'tag', '')=='html' for o in resp): return False
     return 'hx-request' not in req.headers or 'hx-history-restore-request' in req.headers
@@ -809,7 +808,8 @@ def _before_funcs(app_before, route_before, req):
 def _endp(self:FastHTML, f, body_wrap, before:Optional[Callable|tuple]=None):
     "Create endpoint wrapper with before/after middleware processing"
     sig = signature_ex(f, True)
-    for n,p in sig.parameters.items(): (msg:=_check_anno(n,p.annotation)) and warn(msg)
+    params = sig.parameters.values()
+    for p in params: (msg:=_check_anno(p.name,p.annotation)) and warn(msg)
     async def _f(req):
         resp = None
         req.injects = []
@@ -820,7 +820,7 @@ def _endp(self:FastHTML, f, body_wrap, before:Optional[Callable|tuple]=None):
             resp = await _wrap_call(b, req, _params(b))
             if resp: break
         req.body_wrap = body_wrap
-        if not resp: resp = await _wrap_call(f, req, sig.parameters)
+        if not resp: resp = await _wrap_call(f, req, params)
         for a in self.after:
             wreq = await _wrap_req(req, _params(a))
             wreq['resp'] = resp

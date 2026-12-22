@@ -190,10 +190,10 @@ async def _named_param(name, conn, data, hdrs):
 def _field_values(conn, data, hdrs, arg):
     ...
 
-def _field_param(conn, data, hdrs, arg, p):
+def _field_param(conn, data, hdrs, p):
     ...
 
-async def _find_p(conn, data, hdrs, arg: str, p: Parameter):
+async def _find_p(conn, data, hdrs, p: Parameter):
     """Resolve a handler parameter from its annotation, a special name, or a request field."""
     ...
 
@@ -287,7 +287,7 @@ def respond(req, heads, bdy):
     """Default FT response creation function"""
     ...
 
-def needs_page_shell(req, resp):
+def needs_page_shell(req, resp=()):
     """Should FastHTML wrap `resp` in an HTML document?"""
     ...
 
