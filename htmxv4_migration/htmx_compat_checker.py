@@ -2,7 +2,7 @@
 
 import ast
 from dataclasses import dataclass
-from pathlib import Path
+from fastcore.xtras import pglob
 from fastcore.basics import camel2snake
 from fastcore.pyparse import decor_id
 from fastcore.script import call_parse
@@ -75,15 +75,10 @@ def check_htmx_compat(src, target=None):
     "Check FastHTML keywords against `target` or the version inferred from the entire file."
     return _scan(src, target).issues
 
-def _py_files(path):
-    path = Path(path)
-    if path.is_file(): return [path]
-    return sorted(p for p in path.rglob('*.py') if '.venv' not in p.parts and '__pycache__' not in p.parts)
-
 def check_htmx_compat_path(path, target=None):
     "Return `(path, issue)` pairs for Python files under `path`."
     res = []
-    for p in _py_files(path):
+    for p in pglob(path, file_glob='*.py', skip_folder_re=r'^(\.venv|__pycache__)$', symlinks=False):
         try: src = p.read_text()
         except UnicodeDecodeError: continue
         for issue in check_htmx_compat(src, target=target): res.append((p, issue))

@@ -19,15 +19,15 @@ def get(session):
     return RedirectResponse('/see-toast')
 
 @rt("/set-toast-post")
-def post(session):
+def post(session: dict):
     add_toast(session, "Toast post", "info")
     return RedirectResponse('/see-toast')
 
 @rt("/see-toast")
 def get(session): return Titled("Hello, world!")
 
-@rt("/see-toast-with-typehint")
-def get(session: dict): return Titled("Hello, world!")
+@rt("/empty-json")
+def get(): return {}
 
 @rt("/see-toast-ft-response")
 def get(session):
@@ -37,7 +37,8 @@ def get(session):
 def test_toasts():
     with TestClient(app) as cli:
         cli.get('/set-toast-get', follow_redirects=False)
-        assert 'Toast get' in cli.get('/see-toast-with-typehint').text
+        assert cli.get('/empty-json').json() == {}
+        assert 'Toast get' in cli.get('/see-toast').text
         assert 'Toast get' not in cli.get('/see-toast').text
         cli.post('/set-toast-post', follow_redirects=False)
         assert 'Toast post' in cli.get('/see-toast').text

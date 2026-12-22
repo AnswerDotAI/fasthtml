@@ -49,10 +49,11 @@ __all__ = ['empty', 'htmx_hdrs', 'fh_cfg', 'htmx_resps', 'DEF_MAXPART', 'htmx_ex
            'scopesrc', 'viewport', 'charset', 'def_htmx_cfg', 'cors_allow', 'iframe_scr', 'all_meths', 'devtools_loc',
            'parsed_date', 'snake2hyphens', 'HtmxHeaders', 'HttpHeader', 'HtmxResponseHeaders', 'form2dict',
            'parse_form', 'ApiReturn', 'JSONResponse', 'flat_xt', 'Beforeware', 'EventStream', 'signal_shutdown', 'uri',
-           'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'Redirect', 'get_key',
-           'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name', 'serve',
-           'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie', 'reg_re_param',
-           'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase', 'FtResponse', 'unqid']
+           'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'can_inject_ft', 'Redirect',
+           'get_key', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name',
+           'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie',
+           'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase',
+           'FtResponse', 'unqid']
 
 # %% #23503b9e
 import json,uuid,inspect,types,asyncio,logging,random,contextlib,itsdangerous,hashlib,signal,subprocess
@@ -74,7 +75,6 @@ from urllib.parse import urlencode, parse_qs, quote, unquote, urlsplit, urlunspl
 from copy import deepcopy
 from warnings import warn
 from dateutil import parser as dtparse
-from anyio import from_thread
 from uuid import uuid4, UUID
 from base64 import b64encode,b64decode
 from email.utils import format_datetime
@@ -236,7 +236,8 @@ async def parse_form(req: Request) -> FormData:
 async def _from_body(conn, p, data):
     "Create an instance of the annotated type from pre-parsed `data`"
     anno = p.annotation
-    # param params take precedence
+    if _param_name(p.name)=='session': return conn.scope.get('session', {})
+    if anno is dict: return data
     data = dict(data) | getattr(conn, 'path_params', {})
     ctor = getattr(anno, '__from_request__', None)
     if ctor:
@@ -312,10 +313,7 @@ async def _find_p(conn, data, hdrs, p:Parameter):
         if issubclass(anno, Starlette): return conn.scope['app']
         if issubclass(anno, HTTPConnection): return conn
         if issubclass(anno, State): return conn.scope['app'].state
-        if anno is dict: return data
-        if _is_body(anno):
-            if _param_name(arg)=='session': return conn.scope.get('session', {})
-            return await _from_body(conn, p, data)
+        if _is_body(anno): return await _from_body(conn, p, data)
     if (msg := _check_anno(arg, anno)): return warn(msg)
     if anno is empty: return await _named_param(_param_name(arg), conn, data, hdrs)
     return _field_param(conn, data, hdrs, p)
@@ -523,7 +521,11 @@ def _xt_cts(req, resp):
 # %% #775fb66b
 def _is_ft_resp(resp):
     "Check if response is a FastTag-compatible type"
-    return isinstance(resp, _iter_typs+(HttpHeader,FT)) or hasattr(resp, '__ft__')
+    return isinstance(resp, _iter_typs+(FT,)) or hasattr(resp, '__ft__')
+
+def can_inject_ft(resp):
+    "Can an `after` hook append FastTags to this handler result?"
+    return resp is None or (isinstance(resp, str) and not resp) or isinstance(resp, FtResponse) or _is_ft_resp(resp)
 
 # %% #968d9245
 def _resp(req, resp, cls=empty, status_code=200):
@@ -603,11 +605,18 @@ def _list(o):
     return [] if not o else list(o) if isinstance(o, (tuple,list)) else [o]
 
 # %% #d276fc71
-def _wrap_ex(f, status_code, hdrs, ftrs, htmlkw, bodykw, body_wrap):
+def _setup_req(req, body_wrap):
+    app = req.app
+    req.injects = []
+    req.body_wrap = body_wrap
+    req.max_part_size = app.max_part_size
+    req.hdrs,req.ftrs,req.htmlkw,req.bodykw = map(deepcopy, (app.hdrs,app.ftrs,app.htmlkw,app.bodykw))
+    req.hdrs,req.ftrs = listify(req.hdrs),listify(req.ftrs)
+
+def _wrap_ex(f, status_code):
     "Wrap exception handler with FastHTML request processing"
     async def _f(req, exc):
-        req.hdrs,req.ftrs,req.htmlkw,req.bodykw = map(deepcopy, (hdrs, ftrs, htmlkw, bodykw))
-        req.body_wrap = body_wrap
+        _setup_req(req, req.app.body_wrap)
         res = await _handle(f, req, exc)
         code = status_code if isinstance(status_code, int) else getattr(exc, 'status_code', 500)
         if not isinstance(code, int): code = 500
@@ -718,31 +727,26 @@ class FastHTML(Starlette):
         same_site='lax', sess_https_only=False, sess_domain=None, key_fname='.sesskey',
         body_wrap=noop_body, htmlkw=None, nb_hdrs=False, canonical=True, max_part_size=DEF_MAXPART, **bodykw):
         middleware,before,after = map(_list, (middleware,before,after))
-        self.htmx4,self.title,self.canonical,self.session_cookie,self.key_fname = htmx4,title,canonical,session_cookie,key_fname
         hdrs,ftrs,exts = map(listify, (hdrs,ftrs,exts))
-        if htmx4 and exts: exts = ['ws4' if e in ('ws', 'ws4') else e for e in exts]
-        exts = {k:htmx_exts[k] for k in exts}
+        if htmx4: exts = ['ws4' if e=='ws' else e for e in exts]
         htmlkw = htmlkw or {}
         if default_hdrs: hdrs = def_hdrs(htmx, htmx4, surreal=surreal, htmx_cfg=htmx_cfg) + hdrs
-        hdrs += [Script(src=ext) for ext in exts.values()]
+        hdrs += [Script(src=htmx_exts[k]) for k in dict.fromkeys(exts)]
         if IN_NOTEBOOK:
             hdrs.append(iframe_scr)
             from IPython.display import display,HTML
             if nb_hdrs: display(HTML(to_xml(tuple(hdrs))))
             middleware.append(cors_allow)
         self.lifespan = Lifespan(on_startup, on_shutdown, lifespan)
-        self.hdrs,self.ftrs = hdrs,ftrs
-        self.body_wrap,self.before,self.after,self.htmlkw,self.bodykw,self.max_part_size = body_wrap,before,after,htmlkw,bodykw,max_part_size
+        store_attr('htmx4,title,canonical,session_cookie,key_fname,hdrs,ftrs,body_wrap,before,after,htmlkw,bodykw,max_part_size')
         self.secret_key = get_key(secret_key, key_fname)
         if sess_cls:
             sess = Middleware(sess_cls, secret_key=self.secret_key, session_cookie=session_cookie, max_age=max_age, path=sess_path,
                 same_site=same_site, https_only=sess_https_only, domain=sess_domain)
             middleware.append(sess)
-        exception_handlers = ifnone(exception_handlers, {})
-        if 404 not in exception_handlers:
-            def _not_found(req, exc): return Response('404 Not Found', status_code=404)
-            exception_handlers[404] = _not_found
-        excs = {k:_wrap_ex(v, k, hdrs, ftrs, htmlkw, bodykw, body_wrap=body_wrap) for k,v in exception_handlers.items()}
+        def _not_found(req, exc): return Response('404 Not Found', status_code=404)
+        handlers = {404:_not_found, **(exception_handlers or {})}
+        excs = {k:_wrap_ex(v, k) for k,v in handlers.items()}
         super().__init__(debug, routes, middleware=middleware, exception_handlers=excs, lifespan=self.lifespan)
 
     def startup(self, f=None, bg=False):
@@ -812,14 +816,10 @@ def _endp(self:FastHTML, f, body_wrap, before:Optional[Callable|tuple]=None):
     for p in params: (msg:=_check_anno(p.name,p.annotation)) and warn(msg)
     async def _f(req):
         resp = None
-        req.injects = []
-        req.max_part_size = self.max_part_size
-        req.hdrs,req.ftrs,req.htmlkw,req.bodykw = map(deepcopy, (self.hdrs,self.ftrs,self.htmlkw,self.bodykw))
-        req.hdrs,req.ftrs = listify(req.hdrs),listify(req.ftrs)
+        _setup_req(req, body_wrap)
         for b in _before_funcs(self.before, before, req):
             resp = await _wrap_call(b, req, _params(b))
             if resp: break
-        req.body_wrap = body_wrap
         if not resp: resp = await _wrap_call(f, req, params)
         for a in self.after:
             wreq = await _wrap_req(req, _params(a))
@@ -984,8 +984,7 @@ class Client:
         self.cli = httpx2.AsyncClient(transport=httpx2.ASGITransport(app), base_url=url)
 
     def _sync(self, method, url, **kwargs):
-        async def _request(): return await self.cli.request(method, url, **kwargs)
-        with from_thread.start_blocking_portal() as portal: return portal.call(_request)
+        return run_sync(self.cli.request(method, url, **kwargs))
 
 for o in ('get', 'post', 'delete', 'put', 'patch', 'options'): setattr(Client, o, partialmethod(Client._sync, o))
 
