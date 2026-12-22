@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.8
+
+### New Features
+
+- Refactor request setup, toaster injection, HTMX jupyter iframe, and Client sync; fix session dict param and use pglob in compat checker ([#984](https://github.com/AnswerDotAI/fasthtml/issues/984))
+
+
 ## 0.15.7
 
 ### New Features
