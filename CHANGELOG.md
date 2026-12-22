@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.7
+
+### New Features
+
+- Simplify param resolution, reuse `needs_page_shell` in toaster, and default `htmx_compat_checker` to v4 with file-wide target inference ([#983](https://github.com/AnswerDotAI/fasthtml/issues/983))
+
+
 ## 0.15.6
 
 ### Bug Fixes
@@ -13,7 +20,7 @@
 
 ### Bug Fixes
 
-- Normalize unix: URLs in proxy_websocket ([#979](https://github.com/AnswerDotAI/fasthtml/pull/979)), thanks to [@jph00](https://github.com/jph00)
+- Normalize unix: URLs in `proxy_websocket` ([#979](https://github.com/AnswerDotAI/fasthtml/pull/979)), thanks to [@jph00](https://github.com/jph00)
 
 
 ## 0.15.4
