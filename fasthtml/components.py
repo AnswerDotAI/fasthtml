@@ -125,25 +125,25 @@ HxPartial = partial(ft_hx, 'hx-partial') # For hx v4, manually mapping because P
 
 
 # %% #2b0d9197
-def _ft_el(el):
-    if hasattr(el, '__ft__'): el = el.__ft__()
-    return el if isinstance(el, FT) else None
+def _ft_el(el, required=False):
+    ft = el.__ft__() if hasattr(el, '__ft__') else el
+    if isinstance(ft, FT): return ft
+    if required: raise ValueError(f"Expected an FT element (or object with __ft__), got {type(el).__name__}")
 
-def _el_target(el):
-    ft = _ft_el(el)
-    if ft is None: raise ValueError(f"Expected an FT element (or object with __ft__), got {type(el).__name__}")
+def _el_target(ft):
     if not ft.id: raise ValueError(f"Element <{ft.tag}> must have an `id` to infer hx_target")
-    return ft, f'#{ft.id}'
+    return f'#{ft.id}'
 
 def _partial_target(target):
     ft = _ft_el(target)
-    return _el_target(ft)[1] if ft is not None else target
+    return _el_target(ft) if ft is not None else target
+
+def _self_partial(ft, swap, /, **kwargs):
+    return HxPartial(ft, hx_target=_el_target(ft), hx_swap=swap, **kwargs)
 
 # %% #5473ac6a
 def _mk_partial(target, c, swap, self_swap, inner_swap=None, **kwargs)->FT:
-    if not c and (ft := _ft_el(target)) is not None:
-        ft, target = _el_target(ft)
-        return HxPartial(ft, hx_target=target, hx_swap=swap or self_swap, **kwargs)
+    if not c and (ft := _ft_el(target)) is not None: return _self_partial(ft, swap or self_swap, **kwargs)
     return HxPartial(*c, hx_target=_partial_target(target), hx_swap=swap or inner_swap, **kwargs)
 
 def Partial(target, *c, swap=None, **kwargs)->FT:
@@ -152,9 +152,7 @@ def Partial(target, *c, swap=None, **kwargs)->FT:
 
 def Replace(target, *c, swap='outerHTML', **kwargs)->FT:
     "Replace `target` (an `FT` with `id`, or a selector with `*c`), defaulting to `outerHTML`."
-    if not c:
-        ft, target = _el_target(target)
-        c = (ft,)
+    if not c: return _self_partial(_ft_el(target, required=True), swap, **kwargs)
     return HxPartial(*c, hx_target=_partial_target(target), hx_swap=swap, **kwargs)
 
 # %% #089e1163
@@ -191,9 +189,8 @@ def Delete(target, **kwargs)->FT:
 def Partials(*els, swap='outerHTML', **kwargs)->tuple:
     "Wrap elements as HTMX4 partials, passing existing `hx-partial` tags through and skipping `None`."
     def wrap(el):
-        ft = _ft_el(el)
-        if ft is not None and ft.tag == 'hx-partial': return ft
-        return Replace(ft if ft is not None else el, swap=swap, **kwargs)
+        ft = _ft_el(el, required=True)
+        return ft if ft.tag == 'hx-partial' else _self_partial(ft, swap, **kwargs)
     return tuple(wrap(el) for el in flat_tuple(els) if el is not None)
 
 # %% #fab04fb3
