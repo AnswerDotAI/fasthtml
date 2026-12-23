@@ -234,15 +234,12 @@ async def parse_form(req: Request) -> FormData:
     return await req.form(max_part_size=maxpart)
 
 # %% #0caedd04
-async def _from_body(conn, p, data):
+async def _from_body(conn, anno, data):
     "Create an instance of the annotated type from pre-parsed `data`"
-    anno = p.annotation
-    if _param_name(p.name)=='session': return conn.scope.get('session', {})
     if anno is dict: return data
-    data = dict(data) | getattr(conn, 'path_params', {})
-    ctor = getattr(anno, '__from_request__', None)
-    if ctor:
-        kwargs = await _find_ps(conn, data, conn.headers, (o for o in _params(ctor) if o.name != 'cls'))
+    data = data | conn.path_params
+    if ctor := getattr(anno, '__from_request__', None):
+        kwargs = await _Params(conn, data).bind(_params(ctor))
         return await maybe_await(ctor(**kwargs))
     d = _annotations(anno)
     if d: data = {k.replace('-', '_'):v for k,v in data.items()} | data
@@ -268,66 +265,71 @@ class JSONResponse(JSONResponseOrig):
 
 
 # %% #5fa96e3a
-async def _named_param(name, conn, data, hdrs):
-    if name=='request': return conn
-    if name=='session': return conn.scope.get('session', {})
-    if name=='scope': return conn.scope
-    if name=='data': return data
-    if name=='htmx': return _get_htmx(hdrs)
-    if name=='app': return conn.scope['app']
-    if name=='state': return conn.scope['app'].state
-    if name=='auth': return conn.scope.get('auth')
-    if name=='api': return ApiReturn(hdrs.get('accept')=='application/json')
-    if name=='body': return (await conn.body()).decode()
-    if name in ('hdrs','ftrs','bodykw','htmlkw'): return getattr(conn, name)
-    if name=='send':
-        assert not isinstance(conn, Request), "`send` requires a websocket, not a `Request`"
-        return partial(_send_ws, conn)
+class _Params:
+    "Resolve a handler's arguments against an HTTP request or one WebSocket frame."
+    aliases = ((HtmxHeaders,'htmx'), (Starlette,'app'), (HTTPConnection,'request'), (State,'state'))
 
-# %% #6c9a1213
-def _field_values(conn, data, hdrs, arg):
-    yield conn.path_params.get(arg)
-    yield conn.cookies.get(arg)
-    yield _get_header(hdrs, snake2hyphens(arg))
-    yield _formitem(conn.query_params, arg)
-    yield _formitem(data, arg)
-    if isinstance(vals := data.get('values'), dict): yield _formitem(vals, arg)  # HTMX 4 form data
+    def __init__(self, conn, form, hdrs=None):
+        self.conn,self.hdrs = conn,conn.headers if hdrs is None else hdrs
+        self.data = form2dict(form)
+        self.data.update(conn.query_params)
 
-def _field_param(conn, data, hdrs, p):
-    vals = _field_values(conn, data, hdrs, p.name)
-    val = next((v for v in vals if v is not None and v is not empty), p.default)
-    if val is empty:
-        msg = f"Missing required field: {p.name}"
-        if isinstance(conn, Request): raise HTTPException(400, msg)
-        raise ValueError(msg)
-    try: return _fix_anno(p.annotation, val)
-    except ValueError as e:
-        if isinstance(conn, Request): raise HTTPException(404, f"{conn.url.path}: {e}") from None
-        raise
+    async def named(self, name):
+        conn = self.conn
+        if name=='request': return conn
+        if name=='session': return conn.scope.get('session', {})
+        if name=='scope': return conn.scope
+        if name=='data': return self.data
+        if name=='htmx': return _get_htmx(self.hdrs)
+        if name=='app': return conn.scope['app']
+        if name=='state': return conn.scope['app'].state
+        if name=='auth': return conn.scope.get('auth')
+        if name=='api': return ApiReturn(self.hdrs.get('accept')=='application/json')
+        if name=='body': return (await conn.body()).decode()
+        if name in ('hdrs','ftrs','bodykw','htmlkw'): return getattr(conn, name)
+        if name=='send':
+            assert not isinstance(conn, Request), "`send` requires a websocket, not a `Request`"
+            return partial(_send_ws, conn)
 
-# %% #6de21da6
-async def _find_p(conn, data, hdrs, p:Parameter):
-    "Resolve a handler parameter from its annotation, a special name, or a request field."
-    arg,anno = p.name,p.annotation
-    if isinstance(anno, type) and not isinstance(anno, GenericAlias):
-        if issubclass(anno, HtmxHeaders): return _get_htmx(hdrs)
-        if issubclass(anno, Starlette): return conn.scope['app']
-        if issubclass(anno, HTTPConnection): return conn
-        if issubclass(anno, State): return conn.scope['app'].state
-        if _is_body(anno): return await _from_body(conn, p, data)
-    if (msg := _check_anno(arg, anno)): return warn(msg)
-    if anno is empty: return await _named_param(_param_name(arg), conn, data, hdrs)
-    return _field_param(conn, data, hdrs, p)
+    def values(self, arg):
+        yield self.conn.path_params.get(arg)
+        yield self.conn.cookies.get(arg)
+        yield _get_header(self.hdrs, snake2hyphens(arg))
+        yield _formitem(self.conn.query_params, arg)
+        yield _formitem(self.data, arg)
+        if isinstance(vals := self.data.get('values'), dict): yield _formitem(vals, arg)  # HTMX 4 form data
 
-# %% #bf42edad
-async def _find_ps(conn, data, hdrs, params):
-    if conn.query_params: data |= dict(conn.query_params)
-    return {p.name:await _find_p(conn, data, hdrs, p) for p in params}
+    def field(self, p):
+        vals = self.values(p.name)
+        val = next((v for v in vals if v is not None and v is not empty), p.default)
+        if val is empty:
+            msg = f"Missing required field: {p.name}"
+            if isinstance(self.conn, Request): raise HTTPException(400, msg)
+            raise ValueError(msg)
+        try: return _fix_anno(p.annotation, val)
+        except ValueError as e:
+            if isinstance(self.conn, Request): raise HTTPException(404, f"{self.conn.url.path}: {e}") from None
+            raise
 
-# %% #090f1f0f
-async def _wrap_req(req, params):
-    data = form2dict(await parse_form(req))
-    return await _find_ps(req, data, req.headers, params)
+    async def resolve(self, p:Parameter):
+        "Resolve a handler parameter from its annotation, a special name, or a request field."
+        arg,anno = p.name,p.annotation
+        if isinstance(anno, type) and not isinstance(anno, GenericAlias):
+            for typ,name in self.aliases:
+                if issubclass(anno, typ): return await self.named(name)
+            if _is_body(anno):
+                if _param_name(arg)=='session': return await self.named('session')
+                return await _from_body(self.conn, anno, self.data)
+        if (msg := _check_anno(arg, anno)): return warn(msg)
+        if anno is empty: return await self.named(_param_name(arg))
+        return self.field(p)
+
+    async def bind(self, params):
+        return {p.name:await self.resolve(p) for p in params}
+
+    async def call(self, f, params):
+        "Inject request arguments and run synchronous handlers in a worker thread."
+        return await _handle(f, **await self.bind(params))
 
 # %% #7a661bfa
 def _flat(items, types):
@@ -348,10 +350,18 @@ async def _handle(f, /, *args, **kwargs):
     return (await f(*args, **kwargs)) if is_async_callable(f) else await run_in_threadpool(f, *args, **kwargs)
 
 # %% #ad0f0e87
-async def _wrap_ws(ws, data, params):
-    raw = data.pop('HEADERS', {}) or (data.pop('headers') if isinstance(data.get('headers'), dict) else {})  # htmx v4 sends lowercase `headers`
-    hdrs = Headers({k.lower():v for k,v in raw.items() if v is not None})
-    return await _find_ps(ws, data, hdrs, params)
+def _wrap_ws(handler):
+    if handler is None: return
+    params = _params(handler)
+    async def call(ws, data=None):
+        try:
+            data = loads(data) if data else {}
+            raw = data.pop('HEADERS', None)
+            if not raw and isinstance(data.get('headers'), dict): raw = data.pop('headers')  # HTMX 4
+            hdrs = Headers({k.lower():v for k,v in (raw or {}).items() if v is not None})
+            await _send_ws(ws, await _Params(ws, data, hdrs).call(handler, params))
+        except ValueError as e: await ws.send_text(str(e))
+    return call
 
 # %% #dcc15129
 async def _send_ws(ws, resp):
@@ -360,21 +370,16 @@ async def _send_ws(ws, resp):
     await ws.send_text(res)
 
 def _ws_endp(recv, conn=None, disconn=None):
-    async def _generic_handler(handler, ws, data=None):
-        try:
-            wd = await _wrap_ws(ws, loads(data) if data else {}, _params(handler))
-            resp = await _handle(handler, **wd)
-            await _send_ws(ws, resp)
-        except ValueError as e: await ws.send_text(str(e))
+    recv,conn,disconn = map(_wrap_ws, (recv, conn, disconn))
 
     class WS_Endp(WebSocketEndpoint):
         encoding = 'text'
         async def on_connect(self, ws):
             await ws.accept()
-            if conn: await _generic_handler(conn, ws)
+            if conn: await conn(ws)
         async def on_disconnect(self, ws, close_code):
-            if disconn: await _generic_handler(disconn, ws)
-        async def on_receive(self, ws, data): await _generic_handler(recv, ws, data)
+            if disconn: await disconn(ws)
+        async def on_receive(self, ws, data): await recv(ws, data)
     return WS_Endp
 
 # %% #5b0e7677
@@ -555,12 +560,6 @@ class Redirect:
     def __response__(self, req):
         if 'hx-request' in req.headers: return HtmxResponseHeaders(redirect=self.loc)
         return RedirectResponse(self.loc, status_code=303)
-
-# %% #1ba52822
-async def _wrap_call(f, req, params):
-    "Wrap function call with request parameter injection"
-    wreq = await _wrap_req(req, params)
-    return await _handle(f, **wreq)
 
 # %% #b0d1cbbf
 htmx_exts = {
@@ -818,15 +817,15 @@ def _endp(self:FastHTML, f, body_wrap, before:Optional[Callable|tuple]=None):
     async def _f(req):
         resp = None
         _setup_req(req, body_wrap)
+        form = await parse_form(req)
         for b in _before_funcs(self.before, before, req):
-            resp = await _wrap_call(b, req, _params(b))
+            resp = await _Params(req, form).call(b, _params(b))
             if resp: break
-        if not resp: resp = await _wrap_call(f, req, params)
+        if not resp: resp = await _Params(req, form).call(f, params)
         for a in self.after:
-            wreq = await _wrap_req(req, _params(a))
+            wreq = await _Params(req, form).bind(_params(a))
             wreq['resp'] = resp
-            nr = a(**wreq)
-            if nr: resp = nr
+            if nr := a(**wreq): resp = nr
         return _resp(req, resp, sig.return_annotation)
     return _f
 
@@ -886,16 +885,16 @@ def _route_pn(func, path, name):
 def _add_route(self:FastHTML, func, path, methods, name, include_in_schema, body_wrap, host=None, before:Optional[Callable|tuple]=None):
     "Add HTTP route to FastHTML app with automatic method detection"
     n,fn,p = _route_pn(func, path, name)
+    def add(handler, verbs):
+        if isinstance(verbs, str): verbs = [verbs]
+        endp = self._endp(handler, body_wrap or self.body_wrap, before=before)
+        self.add_route(HostRoute(p, endpoint=endp, methods=verbs, name=n, include_in_schema=include_in_schema, host=host))
+
     if isinstance(func, type):
         assert not methods, '`methods` is not supported for class route groups; define HTTP methods as class methods instead'
         for meth in all_meths:
-            if handler := getattr(func, meth, None):
-                self._add_route(handler, p, meth, n, include_in_schema, body_wrap, host, before)
-    else:
-        if not methods: methods = [fn] if fn in all_meths else ['get','post']
-        elif isinstance(methods, str): methods = [methods]
-        endp = self._endp(func, body_wrap or self.body_wrap, before=before)
-        self.add_route(HostRoute(p, endpoint=endp, methods=methods, name=n, include_in_schema=include_in_schema, host=host))
+            if handler := getattr(func, meth, None): add(handler, meth)
+    else: add(func, methods or (fn if fn in all_meths else ['get','post']))
     return _mk_locfunc(func, p, n, self)
 
 # %% #f5cb2c2b
