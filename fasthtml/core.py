@@ -790,10 +790,26 @@ class HostRoute(Route):
 def add_route(self:FastHTML, route):
     "Add or replace a route in the FastHTML app"
     route.methods = [m.upper() for m in listify(route.methods)]
+    host,default = getattr(route, 'host', None),getattr(route, '_default_methods', False)
+    def _same(r): return r.path==route.path and getattr(r, 'host', None)==host and getattr(r, 'methods', None) is not None
+    if default:
+        claimed = set().union(*(r.methods for r in self.router.routes if _same(r) and not getattr(r, '_default_methods', False)))
+        if (rem := [m for m in route.methods if m not in claimed]): route.methods = rem
     self.router.routes = [r for r in self.router.routes if not
-        (r.path==route.path and r.name == route.name and
-            ((route.methods is None) or (set(r.methods) == set(route.methods))))]
-    self.router.routes.append(route)
+        (_same(r) and r.name == route.name and
+            ((route.methods is None) or (set(r.methods) == set(route.methods)) or (default and getattr(r, '_default_methods', False))))]
+    rm,kept = set(route.methods),[]
+    for r in self.router.routes:
+        if _same(r):
+            if not default and getattr(r, '_default_methods', False) and (rm & set(r.methods)):
+                r.methods = [m for m in r.methods if m not in rm]
+                if not r.methods:
+                    warn(f"Route {r.name!r} on {r.path!r} is completely shadowed by {route.name!r}")
+                    continue
+            elif (ov := sorted(rm & set(r.methods))):
+                warn(f"Route {route.name!r} on {route.path!r} overlaps {ov} with existing route {r.name!r}")
+        kept.append(r)
+    self.router.routes = kept + [route]
     self.router.routes.sort(key=lambda r: not getattr(r, 'host', None))
 
 
@@ -892,10 +908,13 @@ def _add_route(self:FastHTML, func, path, methods, name, include_in_schema, body
             if handler := getattr(func, meth, None):
                 self._add_route(handler, p, meth, n, include_in_schema, body_wrap, host, before)
     else:
+        default_m = not methods and fn not in all_meths
         if not methods: methods = [fn] if fn in all_meths else ['get','post']
         elif isinstance(methods, str): methods = [methods]
         endp = self._endp(func, body_wrap or self.body_wrap, before=before)
-        self.add_route(HostRoute(p, endpoint=endp, methods=methods, name=n, include_in_schema=include_in_schema, host=host))
+        route = HostRoute(p, endpoint=endp, methods=methods, name=n, include_in_schema=include_in_schema, host=host)
+        route._default_methods = default_m
+        self.add_route(route)
     return _mk_locfunc(func, p, n, self)
 
 # %% #f5cb2c2b
