@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.9
+
+### New Features
+
+- Use Starlette’s test client with FastHTML sessions ([#986](https://github.com/AnswerDotAI/fasthtml/pull/986)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.8
 
 ### New Features
