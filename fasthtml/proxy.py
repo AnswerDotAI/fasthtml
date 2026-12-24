@@ -112,6 +112,27 @@ async def _deny_ws(websocket, response, reason=''):
     await websocket.accept()
     await websocket.close(code=1008, reason=reason)
 
+async def _relay_ws(websocket, target):
+    async def to_target():
+        while True:
+            message = await websocket.receive()
+            if message['type']=='websocket.disconnect': return
+            await target.send(message['text'] if message.get('text') is not None else message['bytes'])
+    async def to_client():
+        async for message in target:
+            if isinstance(message, str): await websocket.send_text(message)
+            else: await websocket.send_bytes(message)
+    tasks = [asyncio.create_task(to_target()), asyncio.create_task(to_client())]
+    try:
+        done,_ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done: task.result()
+    finally:
+        for task in tasks: task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if websocket.client_state.name!='DISCONNECTED':
+            code = target.close_code if target.close_code not in (None, 1005, 1006, 1015) else 1011
+            await websocket.close(code=code, reason=target.close_reason or '')
+
 async def proxy_websocket(
     websocket, # Incoming Starlette WebSocket, not yet accepted
     url, # Complete upstream WebSocket URL, including query parameters
@@ -124,30 +145,12 @@ async def proxy_websocket(
             subprotocols=websocket.scope['subprotocols'] or None, max_size=None)
         async with (websockets.unix_connect(uds, ws_url, **kw) if uds else websockets.connect(ws_url, **kw)) as target:
             await websocket.accept(subprotocol=target.subprotocol)
-            async def to_target():
-                while True:
-                    message = await websocket.receive()
-                    if message['type']=='websocket.disconnect': return
-                    await target.send(message['text'] if 'text' in message else message['bytes'])
-            async def to_client():
-                async for message in target:
-                    if isinstance(message, str): await websocket.send_text(message)
-                    else: await websocket.send_bytes(message)
-            tasks = [asyncio.create_task(to_target()), asyncio.create_task(to_client())]
-            try:
-                done,_ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                for task in done: task.result()
-            finally:
-                for task in tasks: task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
-                if websocket.client_state.name!='DISCONNECTED':
-                    code = target.close_code if target.close_code not in (None, 1005, 1006, 1015) else 1011
-                    await websocket.close(code=code, reason=target.close_reason or '')
+            await _relay_ws(websocket, target)
     except websockets.exceptions.InvalidStatus as e:
-        if e.response.status_code < 400: raise
-        resp = Response(bytes(e.response.body), status_code=e.response.status_code,
-            media_type=e.response.headers.get('content-type'))
-        await _deny_ws(websocket, resp, f'Upstream refused connection ({e.response.status_code})')
+        r = e.response
+        if r.status_code < 400: raise
+        resp = Response(bytes(r.body), status_code=r.status_code, media_type=r.headers.get('content-type'))
+        await _deny_ws(websocket, resp, f'Upstream refused connection ({r.status_code})')
 
 async def _run_before(before, conn):
     if not before: return None

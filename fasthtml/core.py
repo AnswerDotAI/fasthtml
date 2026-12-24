@@ -924,20 +924,20 @@ def serve(
     **kwargs
 ):
     "Run the app in an async server, with live reload set as the default."
-    from uvicorn import run
-    bk = inspect.currentframe().f_back
-    glb,back = bk.f_globals,bk.f_back
     if not appname:
+        caller = inspect.currentframe().f_back
+        glb,back = caller.f_globals,caller.f_back
         if glb.get('__name__')=='__main__': appname = Path(glb.get('__file__', '')).stem
-        elif back and back.f_globals.get('__name__')=='__main__': appname = inspect.getmodule(bk).__name__
-    if appname:
-        if not port: port=int(os.getenv("PORT", default=5001))
-        if not procs: procs=int(os.getenv("PROCS", default=1))
-        if procs>1 and 'FH_PROCNUM' not in os.environ: return _spawn(procs)
-        port += int(os.getenv('FH_PROCNUM', 0))
-        link = f'http://{"localhost" if host=="0.0.0.0" else host}:{port}'
-        print('Link: '+ S.light_red.bold(link))
-        run(f'{appname}:{app}', host=host, port=port, reload=reload, **kwargs)
+        elif back and back.f_globals.get('__name__')=='__main__': appname = glb.get('__name__')
+    if not appname: return
+    port = port or int(os.getenv('PORT', 5001))
+    procs = procs or int(os.getenv('PROCS', 1))
+    if procs>1 and 'FH_PROCNUM' not in os.environ: return _spawn(procs)
+    from uvicorn import run
+    port += int(os.getenv('FH_PROCNUM', 0))
+    link = f'http://{"localhost" if host=="0.0.0.0" else host}:{port}'
+    print('Link: '+ S.light_red.bold(link))
+    run(f'{appname}:{app}', host=host, port=port, reload=reload, **kwargs)
 
 # %% #91b08e9a
 def _spawn(n):
