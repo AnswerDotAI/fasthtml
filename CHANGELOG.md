@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.10
+
+### Bug Fixes
+
+- Prevent query parameters from mutating the original JSON body ([#987](https://github.com/AnswerDotAI/fasthtml/pull/987)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.9
 
 ### New Features
