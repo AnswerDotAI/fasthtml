@@ -29,7 +29,7 @@ from fastcore.meta import use_kwargs
 from fastcore.test import *
 from .core import fh_cfg, unqid, flat_tuple
 
-import json
+import json, keyword
 
 # %% #dc101f0f
 @patch
@@ -125,25 +125,25 @@ HxPartial = partial(ft_hx, 'hx-partial') # For hx v4, manually mapping because P
 
 
 # %% #2b0d9197
-def _ft_el(el):
-    if hasattr(el, '__ft__'): el = el.__ft__()
-    return el if isinstance(el, FT) else None
+def _ft_el(el, required=False):
+    ft = el.__ft__() if hasattr(el, '__ft__') else el
+    if isinstance(ft, FT): return ft
+    if required: raise ValueError(f"Expected an FT element (or object with __ft__), got {type(el).__name__}")
 
-def _el_target(el):
-    ft = _ft_el(el)
-    if ft is None: raise ValueError(f"Expected an FT element (or object with __ft__), got {type(el).__name__}")
+def _el_target(ft):
     if not ft.id: raise ValueError(f"Element <{ft.tag}> must have an `id` to infer hx_target")
-    return ft, f'#{ft.id}'
+    return f'#{ft.id}'
 
 def _partial_target(target):
     ft = _ft_el(target)
-    return _el_target(ft)[1] if ft is not None else target
+    return _el_target(ft) if ft is not None else target
+
+def _self_partial(ft, swap, /, **kwargs):
+    return HxPartial(ft, hx_target=_el_target(ft), hx_swap=swap, **kwargs)
 
 # %% #5473ac6a
 def _mk_partial(target, c, swap, self_swap, inner_swap=None, **kwargs)->FT:
-    if not c and (ft := _ft_el(target)) is not None:
-        ft, target = _el_target(ft)
-        return HxPartial(ft, hx_target=target, hx_swap=swap or self_swap, **kwargs)
+    if not c and (ft := _ft_el(target)) is not None: return _self_partial(ft, swap or self_swap, **kwargs)
     return HxPartial(*c, hx_target=_partial_target(target), hx_swap=swap or inner_swap, **kwargs)
 
 def Partial(target, *c, swap=None, **kwargs)->FT:
@@ -152,9 +152,7 @@ def Partial(target, *c, swap=None, **kwargs)->FT:
 
 def Replace(target, *c, swap='outerHTML', **kwargs)->FT:
     "Replace `target` (an `FT` with `id`, or a selector with `*c`), defaulting to `outerHTML`."
-    if not c:
-        ft, target = _el_target(target)
-        c = (ft,)
+    if not c: return _self_partial(_ft_el(target, required=True), swap, **kwargs)
     return HxPartial(*c, hx_target=_partial_target(target), hx_swap=swap, **kwargs)
 
 # %% #089e1163
@@ -190,13 +188,10 @@ def Delete(target, **kwargs)->FT:
 
 def Partials(*els, swap='outerHTML', **kwargs)->tuple:
     "Wrap elements as HTMX4 partials, passing existing `hx-partial` tags through and skipping `None`."
-    res = []
-    for el in flat_tuple(els):
-        if el is None: continue
-        ft = _ft_el(el)
-        if ft is not None and ft.tag == 'hx-partial': res.append(ft)
-        else: res.append(Replace(ft if ft is not None else el, swap=swap, **kwargs))
-    return tuple(res)
+    def wrap(el):
+        ft = _ft_el(el, required=True)
+        return ft if ft.tag == 'hx-partial' else _self_partial(ft, swap, **kwargs)
+    return tuple(wrap(el) for el in flat_tuple(els) if el is not None)
 
 # %% #fab04fb3
 def File(fname):
@@ -230,12 +225,13 @@ def _fill_input(attr, val):
     else: attr.pop('checked', None)
 
 def _select_options(options, val):
-    multi = isinstance(val, list)
-    values = val if multi else [val]
+    values = val if isinstance(val, list) else [val]
     for opt in options:
-        if opt.tag!='option' or opt.get('value') not in values: continue
-        opt.selected = '1'
-        if not multi: break
+        if not isinstance(opt, FT) or opt.tag!='option': continue
+        if opt.get('value') in values:
+            opt.selected = '1'
+            if not isinstance(val, list): values = ()
+        else: opt.attrs.pop('selected', None)
 
 def _fill_item(item, obj):
     if not isinstance(item, FT): return item
@@ -264,30 +260,27 @@ def fill_dataclass(src, dest):
 # %% #c9594f70
 def find_inputs(e, tags='input', **kw):
     "Recursively find all elements in `e` with `tags` and attrs matching `kw`"
-    if not isinstance(e, (list,tuple,FT)): return []
-    inputs = []
-    if isinstance(tags,str): tags = [tags]
-    elif tags is None: tags = []
-    cs = e
-    if isinstance(e, FT):
-        tag,cs,attr = e.list
-        if tag in tags and kw.items()<=attr.items(): inputs.append(e)
-    for o in cs: inputs += find_inputs(o, tags, **kw)
-    return inputs
+    if isinstance(tags, str): tags = [tags]
+    def walk(el):
+        if isinstance(el, FT):
+            if el.tag in tags and kw.items()<=el.attrs.items(): yield el
+            el = el.children
+        if isinstance(el, (list,tuple)):
+            for child in el: yield from walk(child)
+    return list(walk(e)) if tags else []
 
 # %% #1d8a28b1
 __getattr__ = mk_getattr(ft_hx)
 
 # %% #afb0f65c
-_re_h2x_attr_key = re.compile(r'^[A-Za-z_-][\w-]*$')
-
 def _ft_attrs(attrs):
     args,extra = [],{}
     rev_map = {'class':'cls', 'for':'fr'}
     for key,val in sorted(attrs.items(), key=lambda kv: kv[0]=='class'):
         if isinstance(val, (tuple,list)): val = ' '.join(val)
         key,val = rev_map.get(key, key),val or True
-        if _re_h2x_attr_key.match(key): args.append(f'{key.replace("-", "_")}={val!r}')
+        name = key.replace('-', '_')
+        if name.isidentifier() and not keyword.iskeyword(name): args.append(f'{name}={val!r}')
         else: extra[key] = val
     if extra: args.append(f'**{extra!r}')
     return args

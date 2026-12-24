@@ -2,6 +2,62 @@
 
 <!-- do not remove -->
 
+## 0.15.11
+
+### Bug Fixes
+
+- Fix WebSocket forwarding, live reload and reusable table schemas ([#988](https://github.com/AnswerDotAI/fasthtml/pull/988)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.10
+
+### Bug Fixes
+
+- Prevent query parameters from mutating the original JSON body ([#987](https://github.com/AnswerDotAI/fasthtml/pull/987)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.9
+
+### New Features
+
+- Use Starlette’s test client with FastHTML sessions ([#986](https://github.com/AnswerDotAI/fasthtml/pull/986)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.8
+
+### New Features
+
+- Refactor request setup, toaster injection, HTMX jupyter iframe, and Client sync; fix session dict param and use pglob in compat checker ([#984](https://github.com/AnswerDotAI/fasthtml/issues/984))
+
+
+## 0.15.7
+
+### New Features
+
+- Simplify param resolution, reuse `needs_page_shell` in toaster, and default `htmx_compat_checker` to v4 with file-wide target inference ([#983](https://github.com/AnswerDotAI/fasthtml/issues/983))
+
+
+## 0.15.6
+
+### Bug Fixes
+
+- Fix request parsing and authentication ([#981](https://github.com/AnswerDotAI/fasthtml/pull/981)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.5
+
+### Bug Fixes
+
+- Normalize unix: URLs in `proxy_websocket` ([#979](https://github.com/AnswerDotAI/fasthtml/pull/979)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.4
+
+### New Features
+
+- Add Unix domain socket support to HTTP and WebSocket proxy ([#978](https://github.com/AnswerDotAI/fasthtml/pull/978)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.3
 
 ### New Features

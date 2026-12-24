@@ -9,7 +9,7 @@ from fastcore.xml import *
 from fastcore.meta import use_kwargs
 from fastcore.test import *
 from .core import fh_cfg, unqid, flat_tuple
-import json
+import json, keyword
 
 @patch
 def __str__(self: FT):
@@ -118,6 +118,12 @@ def show(ft, *rest, iframe=False, height='auto', style=None):
     """Renders FT Components into HTML within a Jupyter notebook."""
     ...
 
+def _fill_input(attr, val):
+    ...
+
+def _select_options(options, val):
+    ...
+
 def _fill_item(item, obj):
     ...
 
@@ -133,7 +139,9 @@ def find_inputs(e, tags='input', **kw):
     """Recursively find all elements in `e` with `tags` and attrs matching `kw`"""
     ...
 __getattr__ = mk_getattr(ft_hx)
-_re_h2x_attr_key = re.compile('^[A-Za-z_-][\\w-]*$')
+
+def _ft_attrs(attrs):
+    ...
 
 def html2ft(html, attr1st=False):
     """Convert HTML to an `ft` expression"""

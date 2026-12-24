@@ -1,6 +1,7 @@
 from fasthtml.common import *
 from starlette.testclient import TestClient, WebSocketDenialResponse
-import httpx2, socket, uvicorn
+import httpx2, socket, sys, tempfile, uvicorn
+from fastcore.net import start_server
 from fasthtml.proxy import ProxyResponse, proxy_headers, proxy_routes, proxy_websocket
 from contextlib import contextmanager
 from threading import Thread
@@ -8,6 +9,16 @@ from starlette.applications import Starlette
 from starlette.routing import Route, WebSocketRoute
 from starlette.responses import StreamingResponse
 
+
+def test_reuse_table_schema():
+    tables = dict(notes=dict(id=int, text=str, pk='id', render=lambda n: P(n.text)))
+    for _ in range(2):
+        _,_,notes,Note = fast_app(':memory:', tbls=tables)
+        assert Note(text='hello').__ft__()[0] == 'hello'
+
+def test_live_reload_disconnect():
+    live,_ = fast_app(live=True)
+    with TestClient(live).websocket_connect('/live-reload'): pass
 
 app, rt = fast_app()
 setup_toasts(app)
@@ -18,15 +29,15 @@ def get(session):
     return RedirectResponse('/see-toast')
 
 @rt("/set-toast-post")
-def post(session):
+def post(session: dict):
     add_toast(session, "Toast post", "info")
     return RedirectResponse('/see-toast')
 
 @rt("/see-toast")
 def get(session): return Titled("Hello, world!")
 
-@rt("/see-toast-with-typehint")
-def get(session: dict): return Titled("Hello, world!")
+@rt("/empty-json")
+def get(): return {}
 
 @rt("/see-toast-ft-response")
 def get(session):
@@ -36,7 +47,8 @@ def get(session):
 def test_toasts():
     with TestClient(app) as cli:
         cli.get('/set-toast-get', follow_redirects=False)
-        assert 'Toast get' in cli.get('/see-toast-with-typehint').text
+        assert cli.get('/empty-json').json() == {}
+        assert 'Toast get' in cli.get('/see-toast').text
         assert 'Toast get' not in cli.get('/see-toast').text
         cli.post('/set-toast-post', follow_redirects=False)
         assert 'Toast post' in cli.get('/see-toast').text
@@ -45,14 +57,14 @@ def test_toasts():
         assert 'id="fh-toast-container"' in res.text
 
 @contextmanager
-def running_server(app):
-    with socket.create_server(('127.0.0.1', 0)) as sock:
+def running_server(app, uds=None):
+    with (start_server(str(uds)) if uds else socket.create_server(('127.0.0.1', 0))) as sock:
         server = uvicorn.Server(uvicorn.Config(app, port=0, log_level='error'))
         thread = Thread(target=server.run, kwargs=dict(sockets=[sock]), daemon=True)
         thread.start()
-        url = f'http://127.0.0.1:{sock.getsockname()[1]}'
+        url = f'UNIX://{uds}/' if uds else f'http://127.0.0.1:{sock.getsockname()[1]}'
         try:
-            httpx2.get(url, timeout=5).raise_for_status()
+            with httpx2.Client(transport=httpx2.HTTPTransport(uds=str(uds)) if uds else None, timeout=5) as c: c.get('http://localhost/' if uds else url).raise_for_status()
             yield url
         finally:
             server.should_exit = True
@@ -84,6 +96,7 @@ def test_proxy():
     upstream = Starlette(routes=[
         Route('/', echo_http, methods=['GET', 'PATCH']),
         Route('/{path:path}', echo_http, methods=['GET', 'PATCH']),
+        WebSocketRoute('/', echo_ws),
         WebSocketRoute('/ws', echo_ws),
     ])
     with running_server(upstream) as url:
@@ -139,7 +152,7 @@ def test_proxy():
                 assert ws.receive_text() == 'user:key'
                 ws.send_text('hello')
                 assert ws.receive_text() == 'hello'
-                ws.send_bytes(b'\x00bytes')
+                ws.send({'type':'websocket.receive', 'text':None, 'bytes':b'\x00bytes'})
                 assert ws.receive_bytes() == b'\x00bytes'
                 assert ws.receive()['code'] == 1000
             for status in (400, 401, 403, 404, 429, 502):
@@ -148,3 +161,10 @@ def test_proxy():
                 except WebSocketDenialResponse as e:
                     assert (e.status_code, e.text) == (status, f'denied {status}')
                     assert e.headers['content-type'].startswith('text/plain')
+    if sys.platform != 'win32':
+        with tempfile.TemporaryDirectory(dir='/tmp') as td, running_server(upstream, Path(td)/'u.sock') as uurl:
+            routes = [*proxy_routes('/u', uurl, ws=True), WebSocketRoute('/direct', lambda ws: proxy_websocket(ws, uurl))]
+            with TestClient(Starlette(routes=routes)) as up:
+                assert up.get('/u/hi').headers['x-path'] == '/hi'
+                with up.websocket_connect('/u/ws', subprotocols=['echo']) as ws: assert ws.receive_text() == ''
+                with up.websocket_connect('/direct', subprotocols=['echo']) as ws: assert ws.receive_text() == ''

@@ -31,6 +31,7 @@ import asyncio, inspect, httpx2, websockets
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from urllib.parse import quote
 from weakref import WeakKeyDictionary
+from fastcore.net import norm_uds_url, split_uds_url
 from starlette.responses import RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocketDisconnect
@@ -39,13 +40,15 @@ PROXY_METHODS = ('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS')
 
 _clients = WeakKeyDictionary()
 
-def _proxy_client():
+def _proxy_client(uds):
     loop = asyncio.get_running_loop()
-    client = _clients.get(loop)
+    per = _clients.setdefault(loop, {})
+    client = per.get(uds)
     if client is None or client.is_closed:
+        tr = httpx2.AsyncHTTPTransport(uds=uds) if uds else None
         client = httpx2.AsyncClient(timeout=httpx2.Timeout(None, connect=10),
-            cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[])))
-        _clients[loop] = client
+            cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[])), transport=tr)
+        per[uds] = client
     return client
 
 def _hname(k): return (k.encode() if isinstance(k, str) else k).lower()
@@ -90,8 +93,10 @@ class ProxyResponse(Response):
             yield first
             async for chunk in stream: yield chunk
         try:
-            client = self.client or _proxy_client()
-            async with client.stream(self.request.method, self.url, headers=self.fwd,
+            url, uds = split_uds_url(self.url)
+            if uds and self.client is not None: raise ValueError("UDS URLs cannot be used with a custom `client`")
+            client = self.client or _proxy_client(uds)
+            async with client.stream(self.request.method, url, headers=self.fwd,
                 params=self.request.url.query, content=body() if first else None) as r:
                 response = StreamingResponse(r.aiter_raw(), status_code=r.status_code)
                 replaced = {k for k,v in self.raw_headers}
@@ -107,6 +112,27 @@ async def _deny_ws(websocket, response, reason=''):
     await websocket.accept()
     await websocket.close(code=1008, reason=reason)
 
+async def _relay_ws(websocket, target):
+    async def to_target():
+        while True:
+            message = await websocket.receive()
+            if message['type']=='websocket.disconnect': return
+            await target.send(message['text'] if message.get('text') is not None else message['bytes'])
+    async def to_client():
+        async for message in target:
+            if isinstance(message, str): await websocket.send_text(message)
+            else: await websocket.send_bytes(message)
+    tasks = [asyncio.create_task(to_target()), asyncio.create_task(to_client())]
+    try:
+        done,_ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done: task.result()
+    finally:
+        for task in tasks: task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if websocket.client_state.name!='DISCONNECTED':
+            code = target.close_code if target.close_code not in (None, 1005, 1006, 1015) else 1011
+            await websocket.close(code=code, reason=target.close_reason or '')
+
 async def proxy_websocket(
     websocket, # Incoming Starlette WebSocket, not yet accepted
     url, # Complete upstream WebSocket URL, including query parameters
@@ -114,33 +140,17 @@ async def proxy_websocket(
 ):
     "Relay text and binary frames until either peer disconnects."
     try:
-        async with websockets.connect(url, additional_headers=httpx2.Headers(headers).multi_items(),
-            subprotocols=websocket.scope['subprotocols'] or None, max_size=None) as target:
+        ws_url, uds = split_uds_url(norm_uds_url(url, 'ws+unix'))
+        kw = dict(additional_headers=httpx2.Headers(headers).multi_items(),
+            subprotocols=websocket.scope['subprotocols'] or None, max_size=None)
+        async with (websockets.unix_connect(uds, ws_url, **kw) if uds else websockets.connect(ws_url, **kw)) as target:
             await websocket.accept(subprotocol=target.subprotocol)
-            async def to_target():
-                while True:
-                    message = await websocket.receive()
-                    if message['type']=='websocket.disconnect': return
-                    await target.send(message['text'] if 'text' in message else message['bytes'])
-            async def to_client():
-                async for message in target:
-                    if isinstance(message, str): await websocket.send_text(message)
-                    else: await websocket.send_bytes(message)
-            tasks = [asyncio.create_task(to_target()), asyncio.create_task(to_client())]
-            try:
-                done,_ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                for task in done: task.result()
-            finally:
-                for task in tasks: task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
-                if websocket.client_state.name!='DISCONNECTED':
-                    code = target.close_code if target.close_code not in (None, 1005, 1006, 1015) else 1011
-                    await websocket.close(code=code, reason=target.close_reason or '')
+            await _relay_ws(websocket, target)
     except websockets.exceptions.InvalidStatus as e:
-        if e.response.status_code < 400: raise
-        resp = Response(bytes(e.response.body), status_code=e.response.status_code,
-            media_type=e.response.headers.get('content-type'))
-        await _deny_ws(websocket, resp, f'Upstream refused connection ({e.response.status_code})')
+        r = e.response
+        if r.status_code < 400: raise
+        resp = Response(bytes(r.body), status_code=r.status_code, media_type=r.headers.get('content-type'))
+        await _deny_ws(websocket, resp, f'Upstream refused connection ({r.status_code})')
 
 async def _run_before(before, conn):
     if not before: return None
@@ -167,8 +177,8 @@ def proxy_routes(
     prefix = '/' + prefix.strip('/')
     if prefix == '/': raise ValueError("prefix must not be '/'")
     def _url(conn, scheme=None):
-        base = _resolve(target, conn).rstrip('/')
-        if scheme: base = base.replace('http', scheme, 1)
+        base = norm_uds_url(_resolve(target, conn)).rstrip('/')
+        if scheme and base.lower().startswith('http'): base = scheme + base[4:]
         if 'path' not in conn.path_params: return base
         return f"{base}/{quote(conn.path_params['path'], safe='/')}"
     async def forward_http(request):
