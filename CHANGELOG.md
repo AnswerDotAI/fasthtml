@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.11
+
+### Bug Fixes
+
+- Fix WebSocket forwarding, live reload and reusable table schemas ([#988](https://github.com/AnswerDotAI/fasthtml/pull/988)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.10
 
 ### Bug Fixes
