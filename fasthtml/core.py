@@ -271,8 +271,7 @@ class _Params:
 
     def __init__(self, conn, form, hdrs=None):
         self.conn,self.hdrs = conn,conn.headers if hdrs is None else hdrs
-        self.data = form2dict(form)
-        self.data.update(conn.query_params)
+        self.data = {**form2dict(form), **conn.query_params}
 
     async def named(self, name):
         conn = self.conn
