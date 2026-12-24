@@ -153,27 +153,21 @@ async def refund(sess, checkout_sid:str):
     except Exception as e: return P(f"Refund failed: {str(e)}")
 
 # %% #c6b56c0e
+def _payment_row(payment):
+    status = payment.payment_status
+    if status == 'paid':
+        action = Button("Request Refund", hx_post=refund.to(checkout_sid=payment.checkout_session_id), hx_target="#refund-status")
+    elif status == 'refunded': action = "Refunded"
+    else: action = ""
+    return Tr(Td(payment.created_at), Td(payment.amount), Td(status), Td(action))
+
 @rt
 def account(sess):
     user_email = sess['auth']
     user_payments = payments("email=?", (user_email,))
-    # Create table rows for each payment
-    payment_rows = []
-    for payment in user_payments:
-        action_button = ""
-        if payment.payment_status == 'paid':
-            action_button = Button("Request Refund", hx_post=refund.to(checkout_sid=payment.checkout_session_id), hx_target="#refund-status")
-        elif payment.payment_status == 'refunded': action_button = "Refunded"
-        
-        # Add row to table
-        payment_rows.append(
-            Tr(*map(Td, (payment.created_at, payment.amount, payment.payment_status, action_button))))
-    
-    # Create payment history table
     payment_history = Table(
         Thead(Tr(*map(Th, ("Date", "Amount", "Status", "Action")))),
-        Tbody(*payment_rows))
-    
+        Tbody(*map(_payment_row, user_payments)))
     return Titled(
         "Account Management",
         Div(H2(f"Account: {user_email}"),

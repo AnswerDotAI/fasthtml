@@ -10,6 +10,16 @@ from starlette.routing import Route, WebSocketRoute
 from starlette.responses import StreamingResponse
 
 
+def test_reuse_table_schema():
+    tables = dict(notes=dict(id=int, text=str, pk='id', render=lambda n: P(n.text)))
+    for _ in range(2):
+        _,_,notes,Note = fast_app(':memory:', tbls=tables)
+        assert Note(text='hello').__ft__()[0] == 'hello'
+
+def test_live_reload_disconnect():
+    live,_ = fast_app(live=True)
+    with TestClient(live).websocket_connect('/live-reload'): pass
+
 app, rt = fast_app()
 setup_toasts(app)
 
@@ -142,7 +152,7 @@ def test_proxy():
                 assert ws.receive_text() == 'user:key'
                 ws.send_text('hello')
                 assert ws.receive_text() == 'hello'
-                ws.send_bytes(b'\x00bytes')
+                ws.send({'type':'websocket.receive', 'text':None, 'bytes':b'\x00bytes'})
                 assert ws.receive_bytes() == b'\x00bytes'
                 assert ws.receive()['code'] == 1000
             for status in (400, 401, 403, 404, 429, 502):
