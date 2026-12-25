@@ -34,7 +34,7 @@ from weakref import WeakKeyDictionary
 from fastcore.net import norm_uds_url, split_uds_url
 from starlette.responses import RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route, WebSocketRoute
-from starlette.websockets import WebSocketDisconnect
+from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 PROXY_METHODS = ('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS')
 
@@ -129,8 +129,9 @@ async def _relay_ws(websocket, target):
     finally:
         for task in tasks: task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        if websocket.client_state.name!='DISCONNECTED':
-            code = target.close_code if target.close_code not in (None, 1005, 1006, 1015) else 1011
+        if websocket.client_state == websocket.application_state == WebSocketState.CONNECTED:
+            code = target.close_code
+            if code in (None, 1005, 1006, 1015): code = 1011
             await websocket.close(code=code, reason=target.close_reason or '')
 
 async def proxy_websocket(
