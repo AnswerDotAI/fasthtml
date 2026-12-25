@@ -77,7 +77,6 @@ from warnings import warn
 from dateutil import parser as dtparse
 from uuid import uuid4, UUID
 from base64 import b64encode,b64decode
-from email.utils import format_datetime
 
 from .starlette import *
 from starlette.testclient import TestClient
@@ -1039,21 +1038,12 @@ class APIRouter:
 for o in all_meths: setattr(APIRouter, o, partialmethod(APIRouter.__call__, methods=o))
 
 # %% #e518de83
-def cookie(key: str, value="", max_age=None, expires=None, path="/", domain=None, secure=False, httponly=False, samesite="lax",):
-    "Create a 'set-cookie' `HttpHeader`"
-    cookie = cookies.SimpleCookie()
-    cookie[key] = value
-    if max_age is not None: cookie[key]["max-age"] = max_age
-    if expires is not None: cookie[key]["expires"] = format_datetime(expires, usegmt=True) if isinstance(expires, datetime) else expires
-    if path is not None: cookie[key]["path"] = path
-    if domain is not None: cookie[key]["domain"] = domain
-    if secure: cookie[key]["secure"] = True
-    if httponly: cookie[key]["httponly"] = True
-    if samesite is not None:
-        assert samesite.lower() in [ "strict", "lax", "none", ], "must be 'strict', 'lax' or 'none'"
-        cookie[key]["samesite"] = samesite
-    cookie_val = cookie.output(header="").strip()
-    return HttpHeader("set-cookie", cookie_val)
+@delegates(Response.set_cookie)
+def cookie(key:str, value='', *args, **kwargs):
+    "Create a `Set-Cookie` response header using Starlette's cookie options."
+    r = Response()
+    r.set_cookie(key, value, *args, **kwargs)
+    return HttpHeader('set-cookie', r.headers['set-cookie'])
 
 # %% #8816f277
 def reg_re_param(m, s):
