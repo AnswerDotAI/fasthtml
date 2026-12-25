@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.13
+
+### New Features
+
+- Use Starlette’s cookie options and export the Stripe tutorial as a standalone script ([#991](https://github.com/AnswerDotAI/fasthtml/pull/991)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.12
 
 ### Bug Fixes
