@@ -247,7 +247,7 @@ def decode_uri(s):
     """Decode a URI created by `uri()` back into argument and keyword dict"""
     ...
 
-def qp(p: str, **kw) -> str:
+def qp(p: str, /, **kw) -> str:
     """Add parameters kw to path p"""
     ...
 from starlette.convertors import StringConvertor
