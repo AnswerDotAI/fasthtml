@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.12
+
+### Bug Fixes
+
+- Avoid closing disconnected WebSockets twice ([#990](https://github.com/AnswerDotAI/fasthtml/pull/990)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.11
 
 ### Bug Fixes
