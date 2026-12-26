@@ -42,7 +42,7 @@ def get(): return {}
 @rt("/see-toast-ft-response")
 def get(session):
     add_toast(session, "Toast FtResponse", "info")
-    return FtResponse(Titled("Hello, world!"))
+    return FtResponse(Titled("Hello, world!"), status_code=201)
 
 def test_toasts():
     with TestClient(app) as cli:
@@ -53,7 +53,7 @@ def test_toasts():
         cli.post('/set-toast-post', follow_redirects=False)
         assert 'Toast post' in cli.get('/see-toast').text
         res = cli.get('/see-toast-ft-response')
-        assert 'Toast FtResponse' in res.text
+        assert res.status_code == 201 and 'Hello, world!' in res.text and 'Toast FtResponse' in res.text
         assert 'id="fh-toast-container"' in res.text
 
 @contextmanager
@@ -117,7 +117,7 @@ def test_proxy():
         with TestClient(app) as proxy:
             body = b'["a", {"b":2}]'
             headers = [('Content-Type', 'application/json'), ('X-Tag', 'a'), ('X-Tag', 'b'),
-                ('Connection', 'x-private'), ('X-Private', 'internal'), ('Authorization', 'private')]
+                ('Connection', 'keep-alive'), ('Connection', 'x-private'), ('X-Private', 'internal'), ('Authorization', 'private')]
             res = proxy.patch('/?q=one&q=two', content=body, headers=headers)
             assert (res.status_code, res.content) == (201, body)
             assert res.headers['content-type']=='application/json' and res.headers['x-query']=='q=one&q=two'

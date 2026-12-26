@@ -41,14 +41,14 @@ Handler parameters are filled from the request: each is looked up in path, cooki
 See the [Handling Handlers tutorial](https://www.fastht.ml/docs/ref/handlers.md) for worked examples of the above.
 
 Docs: https://www.fastht.ml/docs/api/core.md"""
-__all__ = ['empty', 'htmx_hdrs', 'fh_cfg', 'htmx_resps', 'DEF_MAXPART', 'htmx_exts', 'htmxsrc', 'htmx4src', 'fhjsscr', 'surrsrc', 'scopesrc', 'viewport', 'charset', 'def_htmx_cfg', 'cors_allow', 'iframe_scr', 'all_meths', 'devtools_loc', 'parsed_date', 'snake2hyphens', 'HtmxHeaders', 'HttpHeader', 'HtmxResponseHeaders', 'form2dict', 'parse_form', 'ApiReturn', 'JSONResponse', 'flat_xt', 'Beforeware', 'EventStream', 'signal_shutdown', 'uri', 'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'Redirect', 'get_key', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name', 'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie', 'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase', 'FtResponse', 'unqid']
+__all__ = ['empty', 'htmx_hdrs', 'fh_cfg', 'htmx_resps', 'DEF_MAXPART', 'htmx_exts', 'htmxsrc', 'htmx4src', 'fhjsscr', 'surrsrc', 'scopesrc', 'viewport', 'charset', 'def_htmx_cfg', 'cors_allow', 'iframe_scr', 'all_meths', 'devtools_loc', 'parsed_date', 'snake2hyphens', 'HtmxHeaders', 'HttpHeader', 'HtmxResponseHeaders', 'form2dict', 'parse_form', 'ApiReturn', 'JSONResponse', 'flat_xt', 'Beforeware', 'EventStream', 'signal_shutdown', 'uri', 'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'split_head', 'can_inject_ft', 'Redirect', 'get_key', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name', 'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie', 'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase', 'FtResponse', 'unqid']
 import json, uuid, inspect, types, asyncio, logging, random, contextlib, itsdangerous, hashlib, signal, subprocess
 from uuid import uuid5, NAMESPACE_URL
 from fastcore.utils import *
 from fastcore.xml import *
 from fastcore.meta import use_kwargs_dict, delegates, splice_sig
 from fastcore.style import S
-from types import UnionType, SimpleNamespace as ns, GenericAlias
+from types import UnionType, SimpleNamespace as ns
 from typing import get_args, get_origin, Union, Mapping, List, Any, Callable
 from datetime import datetime, date
 from dataclasses import dataclass
@@ -59,11 +59,10 @@ from urllib.parse import urlencode, parse_qs, quote, unquote, urlsplit, urlunspl
 from copy import deepcopy
 from warnings import warn
 from dateutil import parser as dtparse
-from anyio import from_thread
 from uuid import uuid4, UUID
 from base64 import b64encode, b64decode
-from email.utils import format_datetime
 from .starlette import *
+from starlette.testclient import TestClient
 from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import parse_options_header
 
@@ -158,7 +157,7 @@ async def parse_form(req: Request) -> FormData:
     """Starlette errors on empty multipart/json forms and 500s on malformed multipart, so this handles those situations"""
     ...
 
-async def _from_body(conn, p, data):
+async def _from_body(conn, anno, data):
     """Create an instance of the annotated type from pre-parsed `data`"""
     ...
 
@@ -184,24 +183,32 @@ class JSONResponse(JSONResponseOrig):
     def render(self, content: Any) -> bytes:
         ...
 
-async def _named_param(name, conn, data, hdrs):
-    ...
+class _Params:
+    """Resolve a handler's arguments against an HTTP request or one WebSocket frame."""
+    aliases = ((HtmxHeaders, 'htmx'), (Starlette, 'app'), (HTTPConnection, 'request'), (State, 'state'))
 
-def _field_values(conn, data, hdrs, arg):
-    ...
+    def __init__(self, conn, form, hdrs=None):
+        ...
 
-def _field_param(conn, data, hdrs, p):
-    ...
+    async def named(self, name):
+        ...
 
-async def _find_p(conn, data, hdrs, p: Parameter):
-    """Resolve a handler parameter from its annotation, a special name, or a request field."""
-    ...
+    def values(self, arg):
+        ...
 
-async def _find_ps(conn, data, hdrs, params):
-    ...
+    def field(self, p):
+        ...
 
-async def _wrap_req(req, params):
-    ...
+    async def resolve(self, p: Parameter):
+        """Resolve a handler parameter from its annotation, a special name, or a request field."""
+        ...
+
+    async def bind(self, params):
+        ...
+
+    async def call(self, f, params):
+        """Inject request arguments and run synchronous handlers in a worker thread."""
+        ...
 
 def _flat(items, types):
     ...
@@ -222,7 +229,7 @@ class Beforeware:
 async def _handle(f, /, *args, **kwargs):
     ...
 
-async def _wrap_ws(ws, data, params):
+def _wrap_ws(handler):
     ...
 
 async def _send_ws(ws, resp):
@@ -298,12 +305,20 @@ def _part_resp(req, resp):
 def _canonical(req):
     ...
 
+def split_head(content):
+    """Separate head elements from the rest of a page's content."""
+    ...
+
 def _xt_cts(req, resp):
     """Extract content and headers, render as full page or fragment"""
     ...
 
 def _is_ft_resp(resp):
     """Check if response is a FastTag-compatible type"""
+    ...
+
+def can_inject_ft(resp):
+    """Can an `after` hook append FastTags to this handler result?"""
     ...
 
 def _resp(req, resp, cls=empty, status_code=200):
@@ -318,10 +333,6 @@ class Redirect:
 
     def __response__(self, req):
         ...
-
-async def _wrap_call(f, req, params):
-    """Wrap function call with request parameter injection"""
-    ...
 htmx_exts = {'morph': 'https://cdn.jsdelivr.net/npm/idiomorph@0.7.3/dist/idiomorph-ext.min.js', 'head-support': 'https://cdn.jsdelivr.net/npm/htmx-ext-head-support@2.0.4/head-support.js', 'preload': 'https://cdn.jsdelivr.net/npm/htmx-ext-preload@2.1.1/preload.js', 'class-tools': 'https://cdn.jsdelivr.net/npm/htmx-ext-class-tools@2.0.1/class-tools.js', 'loading-states': 'https://cdn.jsdelivr.net/npm/htmx-ext-loading-states@2.0.1/loading-states.js', 'multi-swap': 'https://cdn.jsdelivr.net/npm/htmx-ext-multi-swap@2.0.0/multi-swap.js', 'path-deps': 'https://cdn.jsdelivr.net/npm/htmx-ext-path-deps@2.0.0/path-deps.js', 'remove-me': 'https://cdn.jsdelivr.net/npm/htmx-ext-remove-me@2.0.0/remove-me.js', 'debug': 'https://unpkg.com/htmx.org@1.9.12/dist/ext/debug.js', 'ws': 'https://cdn.jsdelivr.net/npm/htmx-ext-ws@2.0.3/ws.js', 'ws4': 'https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-ws.min.js', 'chunked-transfer': 'https://cdn.jsdelivr.net/npm/htmx-ext-transfer-encoding-chunked@0.4.0/transfer-encoding-chunked.js', 'sse4': 'https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-sse.min.js', 'live': 'https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-live.min.js', 'multipart': 'https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/ext/hx-multipart.min.js'}
 htmxsrc = Script(src='https://cdn.jsdelivr.net/npm/htmx.org@2.0.7/dist/htmx.js')
 htmx4src = Script(src='https://cdn.jsdelivr.net/npm/htmx.org@4.0.2/dist/htmx.min.js')
@@ -339,7 +350,10 @@ def _list(o):
     """Wrap non-list item in a list, returning empty list if None"""
     ...
 
-def _wrap_ex(f, status_code, hdrs, ftrs, htmlkw, bodykw, body_wrap):
+def _setup_req(req, body_wrap):
+    ...
+
+def _wrap_ex(f, status_code):
     """Wrap exception handler with FastHTML request processing"""
     ...
 def_htmx_cfg = dict(metaCharacter='-', defaultTimeout=0, noSwap=[204, 304, '4xx', '5xx'])
@@ -455,6 +469,10 @@ class FastHTML(Starlette):
     def devtools_json(self, path=None, uuid=None):
         ...
 
+    def session_cookies(self, values):
+        """Sign the session values and return a cookie dict for HTTP requests."""
+        ...
+
     def get_client(self, asink=False, **kw):
         """Get an httpx client with session cookies set from `**kw`"""
         ...
@@ -464,7 +482,7 @@ class FastHTML(Starlette):
         ...
 
     def get_testclient(self, **kw):
-        """Get a Starlette `TestClient` with session cookies set from `**kw`"""
+        """Get a `Client` with session cookies set from `**kw`"""
         ...
 
 class HostRoute(Route):
@@ -516,16 +534,12 @@ def cancel_on_disconnect(f=None, *, timeout=None):
     """Route decorator: cancel the handler when the client disconnects"""
     ...
 
-class Client:
-    """A simple httpx ASGI client that doesn't require `async`"""
+class Client(TestClient):
+    """A Starlette TestClient with a `session` property"""
 
-    def __init__(self, app, url='http://testserver'):
+    @property
+    def session(self):
         ...
-
-    def _sync(self, method, url, **kwargs):
-        ...
-for o in ('get', 'post', 'delete', 'put', 'patch', 'options'):
-    setattr(Client, o, partialmethod(Client._sync, o))
 
 class RouteFuncs:
     """Attr-access store of named route functions (HTTP verb names excluded)"""
@@ -568,8 +582,8 @@ class APIRouter:
 for o in all_meths:
     setattr(APIRouter, o, partialmethod(APIRouter.__call__, methods=o))
 
-def cookie(key: str, value='', max_age=None, expires=None, path='/', domain=None, secure=False, httponly=False, samesite='lax'):
-    """Create a 'set-cookie' `HttpHeader`"""
+def cookie(key: str, value='', *args, max_age: 'int | None'=None, expires: 'datetime | str | int | None'=None, path: 'str | None'='/', domain: 'str | None'=None, secure: 'bool'=False, httponly: 'bool'=False, samesite: "Literal['lax', 'strict', 'none'] | None"='lax', partitioned: 'bool'=False):
+    """Create a `Set-Cookie` response header using Starlette's cookie options."""
     ...
 
 def reg_re_param(m, s):
@@ -633,6 +647,3 @@ def unqid(seeded=False):
     """Random unique id, base64-encoded and prefixed with '_' so it's usable as an HTML id"""
     ...
 devtools_loc = '/.well-known/appspecific/com.chrome.devtools.json'
-
-def _session_cookies(app, values):
-    ...
