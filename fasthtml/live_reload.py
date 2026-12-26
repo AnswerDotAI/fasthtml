@@ -8,12 +8,11 @@ def LiveReloadJs(reload_attempts:int, reload_interval:int):
     (() => {
         let attempts = 0;
         const connect = () => {
-            const socket = new WebSocket(`ws://${window.location.host}/live-reload`);
+            const socket = new WebSocket('/live-reload');
             socket.onopen = async() => {
-                const res = await fetch(window.location.href);
-                if (res.ok) { 
-                    attempts ? window.location.reload() : console.log('LiveReload connected'); 
-                }};
+                if (!attempts) return console.log('LiveReload connected');
+                if ((await fetch(window.location.href)).ok) window.location.reload();
+            };
             socket.onclose = () => {
                 if (attempts++ < %(attempts)d) setTimeout(connect, %(interval)d);
                 else window.location.reload();

@@ -49,11 +49,11 @@ __all__ = ['empty', 'htmx_hdrs', 'fh_cfg', 'htmx_resps', 'DEF_MAXPART', 'htmx_ex
            'scopesrc', 'viewport', 'charset', 'def_htmx_cfg', 'cors_allow', 'iframe_scr', 'all_meths', 'devtools_loc',
            'parsed_date', 'snake2hyphens', 'HtmxHeaders', 'HttpHeader', 'HtmxResponseHeaders', 'form2dict',
            'parse_form', 'ApiReturn', 'JSONResponse', 'flat_xt', 'Beforeware', 'EventStream', 'signal_shutdown', 'uri',
-           'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'can_inject_ft', 'Redirect',
-           'get_key', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name',
-           'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie',
-           'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase',
-           'FtResponse', 'unqid']
+           'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'split_head', 'can_inject_ft',
+           'Redirect', 'get_key', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute',
+           'nested_name', 'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter',
+           'cookie', 'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into',
+           'MiddlewareBase', 'FtResponse', 'unqid']
 
 # %% #23503b9e
 import json,uuid,inspect,types,asyncio,logging,random,contextlib,itsdangerous,hashlib,signal,subprocess
@@ -497,6 +497,7 @@ def needs_page_shell(req, resp=()):
 # %% #358badec
 def _part_resp(req, resp):
     "Partition response into HTTP headers, background tasks, and content"
+    if isinstance(resp, Response): return resp,{}
     resp = flat_tuple(resp)
     resp = resp + tuple(getattr(req, 'injects', ()))
     http_hdrs,resp = partition(resp, risinstance(HttpHeader))
@@ -512,12 +513,15 @@ def _canonical(req):
     url = str(getattr(req, 'canonical', req.url)).replace('http://', 'https://', 1)
     return [Link(rel="canonical", href=url)]
 
+def split_head(content):
+    "Separate head elements from the rest of a page's content."
+    return partition(content, lambda o: getattr(o, 'tag', '') in ('title','meta','link','style','base'))
+
 def _xt_cts(req, resp):
     "Extract content and headers, render as full page or fragment"
-    hdr_tags = 'title','meta','link','style','base'
     resp = tuplify(resp)
-    heads,bdy = partition(resp, lambda o: getattr(o, 'tag', '') in hdr_tags)
     if needs_page_shell(req, resp):
+        heads,bdy = split_head(resp)
         title = [] if any(getattr(o, 'tag', '')=='title' for o in heads) else [Title(req.app.title)]
         resp = respond(req, [*heads, *title, *_canonical(req)], bdy)
     return _to_xml(req, resp, indent=fh_cfg.indent)
@@ -536,20 +540,15 @@ def _resp(req, resp, cls=empty, status_code=200):
     "Create appropriate HTTP response from request and response data"
     if resp is None: resp=''
     if hasattr(resp, '__response__'): resp = resp.__response__(req)
-    if not (isinstance(cls, type) and issubclass(cls, Response)): cls=empty
     if isinstance(resp, FileResponse) and not os.path.exists(resp.path): raise HTTPException(404, resp.path)
     resp,kw = _part_resp(req, resp)
     if isinstance(resp, Response): return resp
-    if cls is not empty: return cls(resp, status_code=status_code, **kw)
-    if _is_ft_resp(resp):
-        cts = _xt_cts(req, resp)
-        return HTMLResponse(cts, status_code=status_code, **kw)
-    if isinstance(resp, str): cls = HTMLResponse
-    elif isinstance(resp, Mapping): cls = JSONResponse
-    else:
-        resp = str(resp)
-        cls = HTMLResponse
-    return cls(resp, status_code=status_code, **kw)
+    kw['status_code'] = status_code
+    if isinstance(cls, type) and issubclass(cls, Response): return cls(resp, **kw)
+    if _is_ft_resp(resp): resp = _xt_cts(req, resp)
+    elif isinstance(resp, Mapping): return JSONResponse(resp, **kw)
+    elif not isinstance(resp, str): resp = str(resp)
+    return HTMLResponse(resp, **kw)
 
 # %% #eac44461
 class Redirect:
@@ -677,8 +676,7 @@ def _log_bg_exc(t):
 class Lifespan:
     "Combine `on_startup`/`on_shutdown` callbacks, background startup tasks, and an optional lifespan generator into one context manager"
     def __init__(self, startup=None, shutdown=None, ls=None, bg=None):
-        startup,shutdown,bg = listify(startup),listify(shutdown),listify(bg)
-        store_attr()
+        self.startup,self.shutdown,self.ls,self.bg = listify(startup),listify(shutdown),ls,listify(bg)
 
     def __call__(self, app): return _LifespanCtx(self._run(app))
 
@@ -1188,17 +1186,19 @@ def devtools_json(self:FastHTML, path=None, uuid=None):
     def devtools(): return dict(workspace=dict(root=str(path), uuid=uuid))
 
 # %% #e27908c0
-def _session_cookies(app, values):
-    signer = itsdangerous.TimestampSigner(app.secret_key)
+@patch
+def session_cookies(self:FastHTML, values):
+    "Sign the session values and return a cookie dict for HTTP requests."
+    signer = itsdangerous.TimestampSigner(self.secret_key)
     data = b64encode(dumps(values).encode())
-    return {app.session_cookie: signer.sign(data).decode()}
+    return {self.session_cookie: signer.sign(data).decode()}
 
 @patch
 def get_client(self:FastHTML, asink=False, **kw):
     "Get an httpx client with session cookies set from `**kw`"
     import httpx2
     cls = httpx2.AsyncClient if asink else httpx2.Client
-    return cls(cookies=_session_cookies(self, kw))
+    return cls(cookies=self.session_cookies(kw))
 
 # %% #c845f437
 @patch
@@ -1212,4 +1212,6 @@ def decode_session(self:FastHTML, cookie):
 @patch
 def get_testclient(self:FastHTML, **kw):
     "Get a `Client` with session cookies set from `**kw`"
-    return Client(self, cookies=_session_cookies(self, kw))
+    cli = Client(self)
+    for name,value in self.session_cookies(kw).items(): cli.cookies.set(name, value, domain='testserver.local')
+    return cli

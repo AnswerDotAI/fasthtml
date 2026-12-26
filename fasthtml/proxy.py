@@ -51,7 +51,7 @@ def _proxy_client(uds):
         per[uds] = client
     return client
 
-def _hname(k): return (k.encode() if isinstance(k, str) else k).lower()
+def _hname(k): return _hval(k).lower()
 def _hval(v): return v.encode() if isinstance(v, str) else v
 
 def proxy_headers(
@@ -63,10 +63,12 @@ def proxy_headers(
     drop = {b'host', b'connection', b'keep-alive', b'proxy-authenticate', b'proxy-authorization',
         b'te', b'trailer', b'transfer-encoding', b'upgrade',
         b'sec-websocket-key', b'sec-websocket-version', b'sec-websocket-extensions', b'sec-websocket-protocol', b'sec-websocket-accept'}
-    drop.update(v.strip().encode() for v in headers.get('connection', '').lower().split(','))
+    raw = headers.raw
+    for name,v in raw:
+        if name.lower()==b'connection': drop.update(s.strip() for s in v.lower().split(b','))
     drop.update(_hname(k) for k in exclude)
     if set: drop.update(_hname(k) for k in set)
-    out = [(k.lower(),v) for k,v in headers.raw if k.lower() not in drop]
+    out = [(name,v) for k,v in raw if (name:=k.lower()) not in drop]
     if set: out += [(_hname(k), _hval(v)) for k,v in set.items() if v is not None]
     return out
 
@@ -99,8 +101,7 @@ class ProxyResponse(Response):
             async with client.stream(self.request.method, url, headers=self.fwd,
                 params=self.request.url.query, content=body() if first else None) as r:
                 response = StreamingResponse(r.aiter_raw(), status_code=r.status_code)
-                replaced = {k for k,v in self.raw_headers}
-                response.raw_headers = [(k,v) for k,v in proxy_headers(r.headers) if k not in replaced] + self.raw_headers
+                response.raw_headers = proxy_headers(r.headers, exclude=(k for k,_ in self.raw_headers)) + self.raw_headers
                 await response(scope, receive, send)
         except (httpx2.ConnectError, httpx2.ConnectTimeout):
             if self.fallback is None: raise
