@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.14
+
+### Bug Fixes
+
+- Preserve response status when injecting toasts and clear test sessions on logout ([#992](https://github.com/AnswerDotAI/fasthtml/pull/992)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.13
 
 ### New Features
