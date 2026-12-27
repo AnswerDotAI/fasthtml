@@ -4,7 +4,7 @@ from asyncio import Event
 from multipart_response.fasthtml import MultipartResponse, Part
 
 
-app, rt = fast_app(htmx=False, htmx4=True, exts="multipart")
+app, rt = fast_app(exts="multipart")
 
 stop_event = Event()
 count = 0

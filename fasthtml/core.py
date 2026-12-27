@@ -784,11 +784,9 @@ class HostRoute(Route):
 @patch
 def add_route(self:FastHTML, route):
     "Add or replace a route in the FastHTML app"
-    route.methods = [m.upper() for m in listify(route.methods)]
-    self.router.routes = [r for r in self.router.routes if not
-        (r.path==route.path and r.name == route.name and
-            ((route.methods is None) or (set(r.methods) == set(route.methods))))]
-    self.router.routes.append(route)
+    def key(r): return r.path, r.name, getattr(r, 'host', None), getattr(r, 'methods', type(r))
+    k = key(route)
+    self.router.routes = [r for r in self.router.routes if key(r)!=k] + [route]
     self.router.routes.sort(key=lambda r: not getattr(r, 'host', None))
 
 
@@ -825,29 +823,22 @@ def _endp(self:FastHTML, f, body_wrap, before:Optional[Callable|tuple]=None):
         return _resp(req, resp, sig.return_annotation)
     return _f
 
-# %% #3818575c
-@patch
-def _add_ws(self:FastHTML, func, path, conn, disconn, name, middleware):
-    "Add websocket route to FastHTML app"
-    n,_,p = _route_pn(func, path, name)
-    endp = _ws_endp(func, conn, disconn)
-    route = WebSocketRoute(p, endpoint=endp, name=n, middleware=middleware)
-    route.methods = ['ws']
-    self.add_route(route)
-    return _mk_locfunc(func, p, n, self)
-
 # %% #669e76eb
 @patch
 def ws(self:FastHTML, path:str=None, conn=None, disconn=None, name=None, middleware=None):
     "Add a websocket route at `path` (defaults to the function name)"
-    def f(func=noop): return self._add_ws(func, path, conn, disconn, name=name, middleware=middleware)
+    def f(func=noop): return self.add_websocket_route(path, func, conn, disconn, name, middleware)
     return f(path) if callable(path) else f
 
 # %% #j6ete5u68fo
 @patch
 def add_websocket_route(self:FastHTML, path, func, conn=None, disconn=None, name=None, middleware=None):
     "Add a websocket route at `path` (Starlette-compatible API)"
-    return self._add_ws(func, path, conn, disconn, name=name, middleware=middleware)
+    n,_,p = _route_pn(func, path, name)
+    endp = _ws_endp(func, conn, disconn)
+    route = WebSocketRoute(p, endpoint=endp, name=n, middleware=middleware)
+    self.add_route(route)
+    return _mk_locfunc(func, p, n, self)
 
 # %% #919618c3
 def _mk_locfunc(f, p, name, app=None):
@@ -1022,13 +1013,13 @@ class APIRouter:
     def to_app(self, app):
         "Add routes to `app`"
         for args in self.routes: app._add_route(*args)
-        for args in self.wss: app._add_ws(*args)
+        for args in self.wss: app.add_websocket_route(*args)
 
     def ws(self, path:str=None, conn=None, disconn=None, name=None, middleware=None):
         "Add a websocket route at `path` (defaults to the function name)"
         def f(func=noop):
             p,n,wrapped = self._wrap_func(func, path, name)
-            self.wss.append((func, p, conn, disconn, n, middleware))
+            self.wss.append((p, func, conn, disconn, n, middleware))
             return wrapped
         return f(path) if callable(path) else f
 
