@@ -716,18 +716,48 @@ class BearerSessionMiddleware(SessionMiddleware):
 # %% #3327a1e9
 class FastHTML(Starlette):
     "An HTML-first Starlette app: handler params filled from the request, FT returns rendered as pages or HTMX fragments"
-    def __init__(self, debug=False, routes=None, middleware=None, title: str = "FastHTML page", exception_handlers=None,
-        on_startup=None, on_shutdown=None, lifespan=None, hdrs=None, ftrs=None, exts=None,
-        before=None, after=None, surreal=True, htmx=True, htmx4=True, htmx_cfg=None, default_hdrs=True, sess_cls=SessionMiddleware,
-        secret_key=None, session_cookie='session_', max_age=365*24*3600, sess_path='/',
-        same_site='lax', sess_https_only=False, sess_domain=None, key_fname='.sesskey',
-        body_wrap=noop_body, htmlkw=None, nb_hdrs=False, canonical=True, max_part_size=DEF_MAXPART, **bodykw):
+    def __init__(
+        self,
+        debug:bool=False, # Return tracebacks on errors?
+        routes:Optional[tuple]=None, # Initial Starlette routes
+        middleware:Optional[tuple]=None, # Standard Starlette middleware
+        title:str="FastHTML page", # Default page title
+        exception_handlers:Optional[dict]=None, # Handlers by exception type or HTTP status code
+        on_startup:Optional[callable]=None, # Functions to call at startup
+        on_shutdown:Optional[callable]=None, # Functions to call at shutdown
+        lifespan:Optional[callable]=None, # Async generator taking the app and yielding once between startup and shutdown
+        hdrs:Optional[tuple]=None, # Additional FT elements to add to <HEAD>
+        ftrs:Optional[tuple]=None, # Additional FT elements to add to end of <BODY>
+        exts:Optional[list|str]=None, # HTMX extension names to include
+        before:Optional[tuple]|Beforeware=None, # Functions to call before the handler
+        after=None, # Functions to call after the handler
+        surreal:Optional[bool]=True, # Include surreal.js/scope headers?
+        htmx:Optional[bool]=True, # Include HTMX header?
+        htmx4:Optional[bool]=True, # Use HTMX 4? (False for legacy HTMX 2)
+        htmx_cfg:Optional[dict]=None, # Overrides for HTMX 4 htmx-config meta tag
+        default_hdrs=True, # Include default FastHTML headers such as HTMX script?
+        sess_cls=SessionMiddleware, # Session middleware class; None to disable sessions
+        secret_key:Optional[str]=None, # Signing key for sessions
+        session_cookie:str='session_', # Session cookie name
+        max_age:int=365*24*3600, # Session cookie expiry time
+        sess_path:str='/', # Session cookie path
+        same_site:str='lax', # Session cookie same site policy
+        sess_https_only:bool=False, # Session cookie HTTPS only?
+        sess_domain:Optional[str]=None, # Session cookie domain
+        key_fname:str='.sesskey', # Session cookie signing key file name
+        body_wrap:callable=noop_body, # FT wrapper for body contents
+        htmlkw:Optional[dict]=None, # Attrs to add to the HTML tag
+        nb_hdrs:bool=False, # Inject headers into the notebook DOM?
+        canonical:bool=True, # Automatically include canonical link?
+        max_part_size=DEF_MAXPART, # Maximum bytes per multipart form field
+        **bodykw # Attributes for the body tag
+    ):
         middleware,before,after = map(_list, (middleware,before,after))
         hdrs,ftrs,exts = map(listify, (hdrs,ftrs,exts))
         if htmx4: exts = ['ws4' if e=='ws' else e for e in exts]
         htmlkw = htmlkw or {}
         if default_hdrs: hdrs = def_hdrs(htmx, htmx4, surreal=surreal, htmx_cfg=htmx_cfg) + hdrs
-        hdrs += [Script(src=htmx_exts[k]) for k in dict.fromkeys(exts)]
+        hdrs = hdrs + [Script(src=htmx_exts[k]) for k in dict.fromkeys(exts)]
         if IN_NOTEBOOK:
             hdrs.append(iframe_scr)
             from IPython.display import display,HTML
