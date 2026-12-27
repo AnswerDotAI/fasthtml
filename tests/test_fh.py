@@ -71,6 +71,24 @@ def running_server(app, uds=None):
             thread.join(5)
             assert not thread.is_alive()
 
+def test_discord_login():
+    from fasthtml.oauth import OAuth, DiscordAppClient
+    provider,app = FastHTML(sess_cls=None),FastHTML(secret_key='test')
+    @provider.post('/token')
+    def token(req, code:str):
+        assert req.headers['authorization']=='Basic YTpi'
+        return dict(access_token=code+'-token', token_type='Bearer')
+    @provider.get('/')
+    def profile(req): return dict(id='alice' if req.headers.get('authorization')=='Bearer abc-token' else None)
+    class Login(OAuth):
+        def get_auth(self, info, ident, session, state): return Response(ident)
+    client = DiscordAppClient('a', 'b')
+    Login(app, client)
+    assert 'integration_type=0' in client.login_link('https://example.org/redirect')
+    with running_server(provider) as url, TestClient(app) as browser:
+        client.token_url,client.info_url = url+'/token',url+'/'
+        assert browser.get('/redirect?code=abc').text=='alice'
+
 async def echo_http(request):
     body = await request.body()
     response = StreamingResponse(iter([body[:1], body[1:]]), status_code=201, headers={

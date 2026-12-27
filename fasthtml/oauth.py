@@ -11,7 +11,6 @@ __all__ = ['log', 'http_patterns', 'GoogleAppClient', 'GitHubAppClient', 'Huggin
 # %% #793722f2
 from .common import *
 from oauthlib.oauth2 import WebApplicationClient
-from urllib.parse import urlencode
 import secrets, httpx2, time, asyncio, logging
 
 # %% #44aa4a88
@@ -20,6 +19,7 @@ log = logging.getLogger(__name__)
 # %% #0a078133
 class _AppClient(WebApplicationClient):
     id_key = 'sub'
+    _basic_auth = False
     def __init__(self, client_id, client_secret, code=None, scope=None, **kwargs):
         super().__init__(client_id, code=code, scope=scope, **kwargs)
         self.client_secret = client_secret
@@ -76,6 +76,7 @@ class DiscordAppClient(_AppClient):
     revoke_url = "https://discord.com/api/oauth2/token/revoke"
     info_url = "https://discord.com/api/users/@me"
     id_key = 'id'
+    _basic_auth = True
 
     def __init__(self, client_id, client_secret, is_user=False, perms=0, scope=None, **kwargs):
         if not scope: scope="applications.commands applications.commands.permissions.update identify"
@@ -84,35 +85,18 @@ class DiscordAppClient(_AppClient):
         super().__init__(client_id, client_secret, scope=scope, **kwargs)
 
     def login_link(self, redirect_uri=None, scope=None, state=None):
-        use_scope = scope or self.scope
-        d = dict(response_type='code', client_id=self.client_id,
-            integration_type=self.integration_type, scope=use_scope)
-        if state: d['state'] = state
-        if redirect_uri: d['redirect_uri'] = redirect_uri
-        return f'{self.base_url}?' + urlencode(d)
-
-    def parse_response(self, code, redirect_uri=None):
-        headers = {'Content-Type': 'application/x-www-form-urlencoded'}
-        data = dict(grant_type='authorization_code', code=code)
-        if redirect_uri: data['redirect_uri'] = redirect_uri
-        r = httpx2.post(self.token_url, data=data, headers=headers, auth=(self.client_id, self.client_secret)
-        ).raise_for_status()
-        self.parse_request_body_response(r.text)
+        return super().login_link(redirect_uri, scope, state, integration_type=str(self.integration_type))
 
 # %% #276520b0
 class Auth0AppClient(_AppClient):
     "A `WebApplicationClient` for Auth0 OAuth2"
-    def __init__(self, domain, client_id, client_secret, code=None, scope=None, redirect_uri="", **kwargs):
-        self.redirect_uri,self.domain = redirect_uri,domain
+    def __init__(self, domain, client_id, client_secret, code=None, scope=None, **kwargs):
+        self.domain = domain
         config = self._fetch_openid_config()
         self.base_url,self.token_url,self.info_url = config["authorization_endpoint"],config["token_endpoint"],config["userinfo_endpoint"]
-        super().__init__(client_id, client_secret, code=code, scope=scope, redirect_uri=redirect_uri, **kwargs)
+        super().__init__(client_id, client_secret, code=code, scope=scope, **kwargs)
 
     def _fetch_openid_config(self): return httpx2.get(f"https://{self.domain}/.well-known/openid-configuration").raise_for_status().json()
-
-    def login_link(self, req):
-        d = dict(response_type="code", client_id=self.client_id, scope=self.scope, redirect_uri=redir_url(req, self.redirect_uri))
-        return f"{self.base_url}?{urlencode(d)}"
 
 # %% #39425d0b
 class AppleAppClient(_AppClient):
@@ -135,11 +119,10 @@ class AppleAppClient(_AppClient):
     @client_secret.setter
     def client_secret(self, value): pass
     
-    def get_info(self, token=None):
+    async def get_info(self, token):
         "Decode user info from the ID token"
         import jwt
-        if token: self.token = token
-        return jwt.decode(self.token.get('id_token'), options={"verify_signature": False})
+        return jwt.decode(token['id_token'], options={"verify_signature": False})
 
 # %% #990d2310
 @patch
@@ -162,59 +145,38 @@ def redir_url(req, redir_path, scheme=None):
     if scheme is None: scheme = 'http' if host.split(':')[0] in ('localhost', '127.0.0.1') else 'https'
     return f"{scheme}://{host}{redir_path}"
 
-# %% #479878a6
-@patch
-def parse_response(self:_AppClient, code, redirect_uri):
-    "Get the token from the oauth2 server response"
-    payload = dict(code=code, redirect_uri=redirect_uri, client_id=self.client_id,
-        client_secret=self.client_secret, grant_type='authorization_code')
-    r = httpx2.post(self.token_url, data=payload).raise_for_status()
-    self.parse_request_body_response(r.text)
-
-@patch
-def get_info(self:_AppClient, token=None):
-    "Get the info for authenticated user"
-    if not token: token = self.token["access_token"]
-    headers = {'Authorization': f'Bearer {token}'}
-    return httpx2.get(self.info_url, headers=headers).json()
-
-@patch
-def retr_info(self:_AppClient, code, redirect_uri):
-    "Combines `parse_response` and `get_info`"
-    self.parse_response(code, redirect_uri)
-    return self.get_info()
-
 # %% #0ff353ae
 @patch
-async def parse_response_async(self:_AppClient, code, redirect_uri):
-    "Get the token from the oauth2 server response"
-    payload = dict(code=code, redirect_uri=redirect_uri, client_id=self.client_id,
-        client_secret=self.client_secret, grant_type='authorization_code')
+async def parse_response(self:_AppClient, code, redirect_uri=None):
+    "Exchange a one-use authorization code for the provider's token dictionary."
+    payload = dict(code=code, grant_type='authorization_code')
+    if redirect_uri: payload['redirect_uri'] = redirect_uri
+    auth = (self.client_id, self.client_secret) if self._basic_auth else None
+    if not auth: payload.update(client_id=self.client_id, client_secret=self.client_secret)
     log.debug(f"OAuth token request: redirect_uri={redirect_uri}")
     async with httpx2.AsyncClient() as c:
-        r = (await c.post(self.token_url, data=payload))
+        r = await c.post(self.token_url, data=payload, auth=auth)
         log.debug(f"OAuth response: {r.status_code}")
         r.raise_for_status()
-    self.parse_request_body_response(r.text)
+    return self.parse_request_body_response(r.text)
 
 @patch
-async def get_info_async(self:_AppClient, token=None):
-    "Get the info for authenticated user"
-    if not token: token = self.token["access_token"]
-    headers = {'Authorization': f'Bearer {token}'}
+async def get_info(self:_AppClient, token):
+    "Fetch this user's profile with the token dictionary from `parse_response`."
+    headers = {'Authorization': f"Bearer {token['access_token']}"}
     async with httpx2.AsyncClient() as c: return (await c.get(self.info_url, headers=headers)).raise_for_status().json()
 
 @patch
-async def retr_info_async(self:_AppClient, code, redirect_uri):
-    "Combines `parse_response` and `get_info`"
-    await self.parse_response_async(code, redirect_uri)
-    return await self.get_info_async()
+async def retr_info(self:_AppClient, code, redirect_uri):
+    "Exchange the authorization code and return the user's profile."
+    token = await self.parse_response(code, redirect_uri)
+    return await self.get_info(token)
 
 # %% #29f52061
 @patch
-def retr_id(self:_AppClient, code, redirect_uri):
+async def retr_id(self:_AppClient, code, redirect_uri):
     "Call `retr_info` and then return id/subscriber value"
-    return self.retr_info(code, redirect_uri)[self.id_key]
+    return (await self.retr_info(code, redirect_uri))[self.id_key]
 
 # %% #7b96e009
 http_patterns = (r'^(localhost|127\.0\.0\.1)(:\d+)?$',)
@@ -245,7 +207,7 @@ class OAuth:
             if not code:
                 session['oauth_error']=error
                 return RedirectResponse(self.error_path, status_code=303)
-            try: info = AttrDictDefault(await cli.retr_info_async(code, self.redir_url(req)))
+            try: info = AttrDictDefault(await cli.retr_info(code, self.redir_url(req)))
             except httpx2.HTTPStatusError as e:
                 session['oauth_error'] = e.response.text
                 return RedirectResponse(self.error_path, status_code=303)

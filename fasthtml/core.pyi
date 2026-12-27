@@ -431,10 +431,6 @@ class FastHTML(Starlette):
         """Create endpoint wrapper with before/after middleware processing"""
         ...
 
-    def _add_ws(self, func, path, conn, disconn, name, middleware):
-        """Add websocket route to FastHTML app"""
-        ...
-
     def ws(self, path: str=None, conn=None, disconn=None, name=None, middleware=None):
         """Add a websocket route at `path` (defaults to the function name)"""
         ...
