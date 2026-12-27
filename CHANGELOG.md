@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.16
+
+### Breaking Changes
+
+- Preview standalone markup in notebooks and pass FastHTML options through fast_app ([#994](https://github.com/AnswerDotAI/fasthtml/pull/994)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.15
 
 ### Breaking Changes
