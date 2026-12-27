@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.15
+
+### Breaking Changes
+
+- Make OAuth exchanges async-only and preserve routes on different hosts ([#993](https://github.com/AnswerDotAI/fasthtml/pull/993)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.14
 
 ### Bug Fixes
