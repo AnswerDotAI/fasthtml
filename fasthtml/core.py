@@ -49,10 +49,11 @@ __all__ = ['empty', 'htmx_hdrs', 'fh_cfg', 'htmx_resps', 'DEF_MAXPART', 'htmx_ex
            'scopesrc', 'viewport', 'charset', 'def_htmx_cfg', 'cors_allow', 'iframe_scr', 'all_meths', 'devtools_loc',
            'parsed_date', 'snake2hyphens', 'HtmxHeaders', 'HttpHeader', 'HtmxResponseHeaders', 'form2dict',
            'parse_form', 'ApiReturn', 'JSONResponse', 'flat_xt', 'Beforeware', 'EventStream', 'signal_shutdown', 'uri',
-           'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'Redirect', 'get_key',
-           'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute', 'nested_name', 'serve',
-           'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter', 'cookie', 'reg_re_param',
-           'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into', 'MiddlewareBase', 'FtResponse', 'unqid']
+           'decode_uri', 'qp', 'flat_tuple', 'noop_body', 'respond', 'needs_page_shell', 'split_head', 'can_inject_ft',
+           'Redirect', 'get_key', 'def_hdrs', 'Lifespan', 'BearerSessionMiddleware', 'FastHTML', 'HostRoute',
+           'nested_name', 'serve', 'until_disconnect', 'cancel_on_disconnect', 'Client', 'RouteFuncs', 'APIRouter',
+           'cookie', 'reg_re_param', 'StaticNoCache', 'StaticImmutable', 'vurl', 'add_sig_param', 'into',
+           'MiddlewareBase', 'FtResponse', 'unqid']
 
 # %% #23503b9e
 import json,uuid,inspect,types,asyncio,logging,random,contextlib,itsdangerous,hashlib,signal,subprocess
@@ -63,7 +64,7 @@ from fastcore.xml import *
 from fastcore.meta import use_kwargs_dict,delegates,splice_sig
 from fastcore.style import S
 
-from types import UnionType, SimpleNamespace as ns, GenericAlias
+from types import UnionType, SimpleNamespace as ns
 from typing import get_args, get_origin, Union, Mapping, List, Any, Callable
 from datetime import datetime,date
 from dataclasses import dataclass
@@ -74,17 +75,16 @@ from urllib.parse import urlencode, parse_qs, quote, unquote, urlsplit, urlunspl
 from copy import deepcopy
 from warnings import warn
 from dateutil import parser as dtparse
-from anyio import from_thread
 from uuid import uuid4, UUID
 from base64 import b64encode,b64decode
-from email.utils import format_datetime
 
 from .starlette import *
+from starlette.testclient import TestClient
 from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import parse_options_header
 
 # %% #19d3f2a7
-def _params(f): return signature_ex(f, True).parameters
+def _params(f): return signature_ex(f, True).parameters.values()
 
 empty = Parameter.empty
 
@@ -148,7 +148,7 @@ def _param_name(arg):
 def _check_anno(arg, anno):
     "Check for common annotation issues; returns warning string or None"
     if anno is empty and _param_name(arg) not in _special_names: return f"`{arg}` has no type annotation and is not a recognised special name, so is ignored."
-    if isinstance(anno, type) and not get_origin(anno) and issubclass(anno, (list, tuple)) and not _is_body(anno): return f"`{arg}` uses bare `{anno.__name__}` annotation, so is ignored (use e.g. `{anno.__name__}[str]` instead)."
+    if isinstance(anno, type) and issubclass(anno, (list, tuple)) and not _is_body(anno): return f"`{arg}` uses bare `{anno.__name__}` annotation, so is ignored (use e.g. `{anno.__name__}[str]` instead)."
 
 # %% #0afb520c
 def _fix_anno(t, o):
@@ -233,15 +233,12 @@ async def parse_form(req: Request) -> FormData:
     return await req.form(max_part_size=maxpart)
 
 # %% #0caedd04
-async def _from_body(conn, p, data):
+async def _from_body(conn, anno, data):
     "Create an instance of the annotated type from pre-parsed `data`"
-    anno = p.annotation
-    # param params take precedence
-    data = dict(data) | getattr(conn, 'path_params', {})
-    ctor = getattr(anno, '__from_request__', None)
-    if ctor:
-        ps = {k:v for k,v in _params(ctor).items() if k != 'cls'}
-        kwargs = await _find_ps(conn, data, conn.headers, ps)
+    if anno is dict: return data
+    data = data | conn.path_params
+    if ctor := getattr(anno, '__from_request__', None):
+        kwargs = await _Params(conn, data).bind(_params(ctor))
         return await maybe_await(ctor(**kwargs))
     d = _annotations(anno)
     if d: data = {k.replace('-', '_'):v for k,v in data.items()} | data
@@ -267,69 +264,70 @@ class JSONResponse(JSONResponseOrig):
 
 
 # %% #5fa96e3a
-async def _named_param(name, conn, data, hdrs):
-    if name=='request': return conn
-    if name=='session': return conn.scope.get('session', {})
-    if name=='scope': return conn.scope
-    if name=='data': return data
-    if name=='htmx': return _get_htmx(hdrs)
-    if name=='app': return conn.scope['app']
-    if name=='state': return conn.scope['app'].state
-    if name=='auth': return conn.scope.get('auth')
-    if name=='api': return ApiReturn(hdrs.get('accept')=='application/json')
-    if name=='body': return (await conn.body()).decode()
-    if name in ('hdrs','ftrs','bodykw','htmlkw'): return getattr(conn, name)
-    if name=='send':
-        assert not isinstance(conn, Request), "`send` requires a websocket, not a `Request`"
-        return partial(_send_ws, conn)
+class _Params:
+    "Resolve a handler's arguments against an HTTP request or one WebSocket frame."
+    aliases = ((HtmxHeaders,'htmx'), (Starlette,'app'), (HTTPConnection,'request'), (State,'state'))
 
-# %% #6c9a1213
-def _field_values(conn, data, hdrs, arg):
-    yield conn.path_params.get(arg)
-    yield conn.cookies.get(arg)
-    yield _get_header(hdrs, snake2hyphens(arg))
-    yield _formitem(conn.query_params, arg)
-    yield _formitem(data, arg)
-    if isinstance(vals := data.get('values'), dict): yield _formitem(vals, arg)  # HTMX 4 form data
+    def __init__(self, conn, form, hdrs=None):
+        self.conn,self.hdrs = conn,conn.headers if hdrs is None else hdrs
+        self.data = {**form2dict(form), **conn.query_params}
 
-def _field_param(conn, data, hdrs, arg, p):
-    vals = _field_values(conn, data, hdrs, arg)
-    val = next((v for v in vals if v is not None and v is not empty), p.default)
-    if val is empty:
-        msg = f"Missing required field: {arg}"
-        if isinstance(conn, Request): raise HTTPException(400, msg)
-        raise ValueError(msg)
-    try: return _fix_anno(p.annotation, val)
-    except ValueError as e:
-        if isinstance(conn, Request): raise HTTPException(404, f"{conn.url.path}: {e}") from None
-        raise
+    async def named(self, name):
+        conn = self.conn
+        if name=='request': return conn
+        if name=='session': return conn.scope.get('session', {})
+        if name=='scope': return conn.scope
+        if name=='data': return self.data
+        if name=='htmx': return _get_htmx(self.hdrs)
+        if name=='app': return conn.scope['app']
+        if name=='state': return conn.scope['app'].state
+        if name=='auth': return conn.scope.get('auth')
+        if name=='api': return ApiReturn(self.hdrs.get('accept')=='application/json')
+        if name=='body': return (await conn.body()).decode()
+        if name in ('hdrs','ftrs','bodykw','htmlkw'): return getattr(conn, name)
+        if name=='send':
+            assert not isinstance(conn, Request), "`send` requires a websocket, not a `Request`"
+            return partial(_send_ws, conn)
 
-# %% #6de21da6
-async def _find_p(conn, data, hdrs, arg:str, p:Parameter):
-    "Resolve a handler parameter from its annotation, a special name, or a request field."
-    anno = p.annotation
-    if isinstance(anno, type) and not isinstance(anno, GenericAlias):
-        if issubclass(anno, HtmxHeaders): return _get_htmx(hdrs)
-        if issubclass(anno, Starlette): return conn.scope['app']
-        if issubclass(anno, HTTPConnection): return conn
-        if issubclass(anno, State): return conn.scope['app'].state
-        if anno is dict: return data
-        if _is_body(anno):
-            if _param_name(arg)=='session': return conn.scope.get('session', {})
-            return await _from_body(conn, p, data)
-    if (msg := _check_anno(arg, anno)): return warn(msg)
-    if anno is empty: return await _named_param(_param_name(arg), conn, data, hdrs)
-    return _field_param(conn, data, hdrs, arg, p)
+    def values(self, arg):
+        yield self.conn.path_params.get(arg)
+        yield self.conn.cookies.get(arg)
+        yield _get_header(self.hdrs, snake2hyphens(arg))
+        yield _formitem(self.conn.query_params, arg)
+        yield _formitem(self.data, arg)
+        if isinstance(vals := self.data.get('values'), dict): yield _formitem(vals, arg)  # HTMX 4 form data
 
-# %% #bf42edad
-async def _find_ps(conn, data, hdrs, params):
-    if conn.query_params: data |= dict(conn.query_params)
-    return {arg:await _find_p(conn, data, hdrs, arg, p) for arg,p in params.items()}
+    def field(self, p):
+        vals = self.values(p.name)
+        val = next((v for v in vals if v is not None and v is not empty), p.default)
+        if val is empty:
+            msg = f"Missing required field: {p.name}"
+            if isinstance(self.conn, Request): raise HTTPException(400, msg)
+            raise ValueError(msg)
+        try: return _fix_anno(p.annotation, val)
+        except ValueError as e:
+            if isinstance(self.conn, Request): raise HTTPException(404, f"{self.conn.url.path}: {e}") from None
+            raise
 
-# %% #090f1f0f
-async def _wrap_req(req, params):
-    data = form2dict(await parse_form(req))
-    return await _find_ps(req, data, req.headers, params)
+    async def resolve(self, p:Parameter):
+        "Resolve a handler parameter from its annotation, a special name, or a request field."
+        arg,anno = p.name,p.annotation
+        if (msg := _check_anno(arg, anno)): return warn(msg)
+        if anno is empty: return await self.named(_param_name(arg))
+        if isinstance(anno, type):
+            for typ,name in self.aliases:
+                if issubclass(anno, typ): return await self.named(name)
+            if _is_body(anno):
+                if _param_name(arg)=='session': return await self.named('session')
+                return await _from_body(self.conn, anno, self.data)
+        return self.field(p)
+
+    async def bind(self, params):
+        return {p.name:await self.resolve(p) for p in params}
+
+    async def call(self, f, params):
+        "Inject request arguments and run synchronous handlers in a worker thread."
+        return await _handle(f, **await self.bind(params))
 
 # %% #7a661bfa
 def _flat(items, types):
@@ -350,10 +348,18 @@ async def _handle(f, /, *args, **kwargs):
     return (await f(*args, **kwargs)) if is_async_callable(f) else await run_in_threadpool(f, *args, **kwargs)
 
 # %% #ad0f0e87
-async def _wrap_ws(ws, data, params):
-    raw = data.pop('HEADERS', {}) or (data.pop('headers') if isinstance(data.get('headers'), dict) else {})  # htmx v4 sends lowercase `headers`
-    hdrs = Headers({k.lower():v for k,v in raw.items() if v is not None})
-    return await _find_ps(ws, data, hdrs, params)
+def _wrap_ws(handler):
+    if handler is None: return
+    params = _params(handler)
+    async def call(ws, data=None):
+        try:
+            data = loads(data) if data else {}
+            raw = data.pop('HEADERS', None)
+            if not raw and isinstance(data.get('headers'), dict): raw = data.pop('headers')  # HTMX 4
+            hdrs = Headers({k.lower():v for k,v in (raw or {}).items() if v is not None})
+            await _send_ws(ws, await _Params(ws, data, hdrs).call(handler, params))
+        except ValueError as e: await ws.send_text(str(e))
+    return call
 
 # %% #dcc15129
 async def _send_ws(ws, resp):
@@ -362,21 +368,16 @@ async def _send_ws(ws, resp):
     await ws.send_text(res)
 
 def _ws_endp(recv, conn=None, disconn=None):
-    async def _generic_handler(handler, ws, data=None):
-        try:
-            wd = await _wrap_ws(ws, loads(data) if data else {}, _params(handler))
-            resp = await _handle(handler, **wd)
-            await _send_ws(ws, resp)
-        except ValueError as e: await ws.send_text(str(e))
+    recv,conn,disconn = map(_wrap_ws, (recv, conn, disconn))
 
     class WS_Endp(WebSocketEndpoint):
         encoding = 'text'
         async def on_connect(self, ws):
             await ws.accept()
-            if conn: await _generic_handler(conn, ws)
+            if conn: await conn(ws)
         async def on_disconnect(self, ws, close_code):
-            if disconn: await _generic_handler(disconn, ws)
-        async def on_receive(self, ws, data): await _generic_handler(recv, ws, data)
+            if disconn: await disconn(ws)
+        async def on_receive(self, ws, data): await recv(ws, data)
     return WS_Endp
 
 # %% #5b0e7677
@@ -488,7 +489,7 @@ def respond(req, heads, bdy):
     return Html(Head(*heads, *flat_xt(req.hdrs)), body, **req.htmlkw)
 
 # %% #b2007479
-def needs_page_shell(req, resp):
+def needs_page_shell(req, resp=()):
     "Should FastHTML wrap `resp` in an HTML document?"
     if resp and any(getattr(o, 'tag', '')=='html' for o in resp): return False
     return 'hx-request' not in req.headers or 'hx-history-restore-request' in req.headers
@@ -496,6 +497,7 @@ def needs_page_shell(req, resp):
 # %% #358badec
 def _part_resp(req, resp):
     "Partition response into HTTP headers, background tasks, and content"
+    if isinstance(resp, Response): return resp,{}
     resp = flat_tuple(resp)
     resp = resp + tuple(getattr(req, 'injects', ()))
     http_hdrs,resp = partition(resp, risinstance(HttpHeader))
@@ -511,12 +513,15 @@ def _canonical(req):
     url = str(getattr(req, 'canonical', req.url)).replace('http://', 'https://', 1)
     return [Link(rel="canonical", href=url)]
 
+def split_head(content):
+    "Separate head elements from the rest of a page's content."
+    return partition(content, lambda o: getattr(o, 'tag', '') in ('title','meta','link','style','base'))
+
 def _xt_cts(req, resp):
     "Extract content and headers, render as full page or fragment"
-    hdr_tags = 'title','meta','link','style','base'
     resp = tuplify(resp)
-    heads,bdy = partition(resp, lambda o: getattr(o, 'tag', '') in hdr_tags)
     if needs_page_shell(req, resp):
+        heads,bdy = split_head(resp)
         title = [] if any(getattr(o, 'tag', '')=='title' for o in heads) else [Title(req.app.title)]
         resp = respond(req, [*heads, *title, *_canonical(req)], bdy)
     return _to_xml(req, resp, indent=fh_cfg.indent)
@@ -524,27 +529,26 @@ def _xt_cts(req, resp):
 # %% #775fb66b
 def _is_ft_resp(resp):
     "Check if response is a FastTag-compatible type"
-    return isinstance(resp, _iter_typs+(HttpHeader,FT)) or hasattr(resp, '__ft__')
+    return isinstance(resp, _iter_typs+(FT,)) or hasattr(resp, '__ft__')
+
+def can_inject_ft(resp):
+    "Can an `after` hook append FastTags to this handler result?"
+    return resp is None or (isinstance(resp, str) and not resp) or isinstance(resp, FtResponse) or _is_ft_resp(resp)
 
 # %% #968d9245
 def _resp(req, resp, cls=empty, status_code=200):
     "Create appropriate HTTP response from request and response data"
     if resp is None: resp=''
     if hasattr(resp, '__response__'): resp = resp.__response__(req)
-    if not (isinstance(cls, type) and issubclass(cls, Response)): cls=empty
     if isinstance(resp, FileResponse) and not os.path.exists(resp.path): raise HTTPException(404, resp.path)
     resp,kw = _part_resp(req, resp)
     if isinstance(resp, Response): return resp
-    if cls is not empty: return cls(resp, status_code=status_code, **kw)
-    if _is_ft_resp(resp):
-        cts = _xt_cts(req, resp)
-        return HTMLResponse(cts, status_code=status_code, **kw)
-    if isinstance(resp, str): cls = HTMLResponse
-    elif isinstance(resp, Mapping): cls = JSONResponse
-    else:
-        resp = str(resp)
-        cls = HTMLResponse
-    return cls(resp, status_code=status_code, **kw)
+    kw['status_code'] = status_code
+    if isinstance(cls, type) and issubclass(cls, Response): return cls(resp, **kw)
+    if _is_ft_resp(resp): resp = _xt_cts(req, resp)
+    elif isinstance(resp, Mapping): return JSONResponse(resp, **kw)
+    elif not isinstance(resp, str): resp = str(resp)
+    return HTMLResponse(resp, **kw)
 
 # %% #eac44461
 class Redirect:
@@ -553,12 +557,6 @@ class Redirect:
     def __response__(self, req):
         if 'hx-request' in req.headers: return HtmxResponseHeaders(redirect=self.loc)
         return RedirectResponse(self.loc, status_code=303)
-
-# %% #1ba52822
-async def _wrap_call(f, req, params):
-    "Wrap function call with request parameter injection"
-    wreq = await _wrap_req(req, params)
-    return await _handle(f, **wreq)
 
 # %% #b0d1cbbf
 htmx_exts = {
@@ -604,11 +602,18 @@ def _list(o):
     return [] if not o else list(o) if isinstance(o, (tuple,list)) else [o]
 
 # %% #d276fc71
-def _wrap_ex(f, status_code, hdrs, ftrs, htmlkw, bodykw, body_wrap):
+def _setup_req(req, body_wrap):
+    app = req.app
+    req.injects = []
+    req.body_wrap = body_wrap
+    req.max_part_size = app.max_part_size
+    req.hdrs,req.ftrs,req.htmlkw,req.bodykw = map(deepcopy, (app.hdrs,app.ftrs,app.htmlkw,app.bodykw))
+    req.hdrs,req.ftrs = listify(req.hdrs),listify(req.ftrs)
+
+def _wrap_ex(f, status_code):
     "Wrap exception handler with FastHTML request processing"
     async def _f(req, exc):
-        req.hdrs,req.ftrs,req.htmlkw,req.bodykw = map(deepcopy, (hdrs, ftrs, htmlkw, bodykw))
-        req.body_wrap = body_wrap
+        _setup_req(req, req.app.body_wrap)
         res = await _handle(f, req, exc)
         code = status_code if isinstance(status_code, int) else getattr(exc, 'status_code', 500)
         if not isinstance(code, int): code = 500
@@ -671,8 +676,7 @@ def _log_bg_exc(t):
 class Lifespan:
     "Combine `on_startup`/`on_shutdown` callbacks, background startup tasks, and an optional lifespan generator into one context manager"
     def __init__(self, startup=None, shutdown=None, ls=None, bg=None):
-        startup,shutdown,bg = listify(startup),listify(shutdown),listify(bg)
-        store_attr()
+        self.startup,self.shutdown,self.ls,self.bg = listify(startup),listify(shutdown),ls,listify(bg)
 
     def __call__(self, app): return _LifespanCtx(self._run(app))
 
@@ -719,31 +723,26 @@ class FastHTML(Starlette):
         same_site='lax', sess_https_only=False, sess_domain=None, key_fname='.sesskey',
         body_wrap=noop_body, htmlkw=None, nb_hdrs=False, canonical=True, max_part_size=DEF_MAXPART, **bodykw):
         middleware,before,after = map(_list, (middleware,before,after))
-        self.htmx4,self.title,self.canonical,self.session_cookie,self.key_fname = htmx4,title,canonical,session_cookie,key_fname
         hdrs,ftrs,exts = map(listify, (hdrs,ftrs,exts))
-        if htmx4 and exts: exts = ['ws4' if e in ('ws', 'ws4') else e for e in exts]
-        exts = {k:htmx_exts[k] for k in exts}
+        if htmx4: exts = ['ws4' if e=='ws' else e for e in exts]
         htmlkw = htmlkw or {}
         if default_hdrs: hdrs = def_hdrs(htmx, htmx4, surreal=surreal, htmx_cfg=htmx_cfg) + hdrs
-        hdrs += [Script(src=ext) for ext in exts.values()]
+        hdrs += [Script(src=htmx_exts[k]) for k in dict.fromkeys(exts)]
         if IN_NOTEBOOK:
             hdrs.append(iframe_scr)
             from IPython.display import display,HTML
             if nb_hdrs: display(HTML(to_xml(tuple(hdrs))))
             middleware.append(cors_allow)
         self.lifespan = Lifespan(on_startup, on_shutdown, lifespan)
-        self.hdrs,self.ftrs = hdrs,ftrs
-        self.body_wrap,self.before,self.after,self.htmlkw,self.bodykw,self.max_part_size = body_wrap,before,after,htmlkw,bodykw,max_part_size
+        store_attr('htmx4,title,canonical,session_cookie,key_fname,hdrs,ftrs,body_wrap,before,after,htmlkw,bodykw,max_part_size')
         self.secret_key = get_key(secret_key, key_fname)
         if sess_cls:
             sess = Middleware(sess_cls, secret_key=self.secret_key, session_cookie=session_cookie, max_age=max_age, path=sess_path,
                 same_site=same_site, https_only=sess_https_only, domain=sess_domain)
             middleware.append(sess)
-        exception_handlers = ifnone(exception_handlers, {})
-        if 404 not in exception_handlers:
-            def _not_found(req, exc): return Response('404 Not Found', status_code=404)
-            exception_handlers[404] = _not_found
-        excs = {k:_wrap_ex(v, k, hdrs, ftrs, htmlkw, bodykw, body_wrap=body_wrap) for k,v in exception_handlers.items()}
+        def _not_found(req, exc): return Response('404 Not Found', status_code=404)
+        handlers = {404:_not_found, **(exception_handlers or {})}
+        excs = {k:_wrap_ex(v, k) for k,v in handlers.items()}
         super().__init__(debug, routes, middleware=middleware, exception_handlers=excs, lifespan=self.lifespan)
 
     def startup(self, f=None, bg=False):
@@ -785,29 +784,34 @@ class HostRoute(Route):
 @patch
 def add_route(self:FastHTML, route):
     "Add or replace a route in the FastHTML app"
-    route.methods = [m.upper() for m in listify(route.methods)]
+    def key(r): return r.path, r.name, getattr(r, 'host', None), getattr(r, 'methods', type(r))
+    if getattr(route, 'methods', None) is None:
+        k = key(route)
+        self.router.routes = [r for r in self.router.routes if key(r)!=k] + [route]
+        self.router.routes.sort(key=lambda r: not getattr(r, 'host', None))
+        return
+    route.methods = {m.upper() for m in listify(route.methods)}
     host,default = getattr(route, 'host', None),getattr(route, '_default_methods', False)
     def _same(r): return r.path==route.path and getattr(r, 'host', None)==host and getattr(r, 'methods', None) is not None
     if default:
         claimed = set().union(*(r.methods for r in self.router.routes if _same(r) and not getattr(r, '_default_methods', False)))
-        if (rem := [m for m in route.methods if m not in claimed]): route.methods = rem
+        if (rem := route.methods - claimed): route.methods = rem
     self.router.routes = [r for r in self.router.routes if not
         (_same(r) and r.name == route.name and
-            ((route.methods is None) or (set(r.methods) == set(route.methods)) or (default and getattr(r, '_default_methods', False))))]
-    rm,kept = set(route.methods),[]
+            (set(r.methods) == route.methods or (default and getattr(r, '_default_methods', False))))]
+    kept = []
     for r in self.router.routes:
         if _same(r):
-            if not default and getattr(r, '_default_methods', False) and (rm & set(r.methods)):
-                r.methods = [m for m in r.methods if m not in rm]
+            if not default and getattr(r, '_default_methods', False) and (route.methods & set(r.methods)):
+                r.methods = set(r.methods) - route.methods
                 if not r.methods:
                     warn(f"Route {r.name!r} on {r.path!r} is completely shadowed by {route.name!r}")
                     continue
-            elif (ov := sorted(rm & set(r.methods))):
+            elif (ov := sorted(route.methods & set(r.methods))):
                 warn(f"Route {route.name!r} on {route.path!r} overlaps {ov} with existing route {r.name!r}")
         kept.append(r)
     self.router.routes = kept + [route]
     self.router.routes.sort(key=lambda r: not getattr(r, 'host', None))
-
 
 # %% #246bd8d1
 all_meths = 'get post put delete patch head trace options'.split()
@@ -825,49 +829,39 @@ def _before_funcs(app_before, route_before, req):
 def _endp(self:FastHTML, f, body_wrap, before:Optional[Callable|tuple]=None):
     "Create endpoint wrapper with before/after middleware processing"
     sig = signature_ex(f, True)
-    for n,p in sig.parameters.items(): (msg:=_check_anno(n,p.annotation)) and warn(msg)
+    params = sig.parameters.values()
+    for p in params: (msg:=_check_anno(p.name,p.annotation)) and warn(msg)
     async def _f(req):
         resp = None
-        req.injects = []
-        req.max_part_size = self.max_part_size
-        req.hdrs,req.ftrs,req.htmlkw,req.bodykw = map(deepcopy, (self.hdrs,self.ftrs,self.htmlkw,self.bodykw))
-        req.hdrs,req.ftrs = listify(req.hdrs),listify(req.ftrs)
+        _setup_req(req, body_wrap)
+        form = await parse_form(req)
         for b in _before_funcs(self.before, before, req):
-            resp = await _wrap_call(b, req, _params(b))
+            resp = await _Params(req, form).call(b, _params(b))
             if resp: break
-        req.body_wrap = body_wrap
-        if not resp: resp = await _wrap_call(f, req, sig.parameters)
+        if not resp: resp = await _Params(req, form).call(f, params)
         for a in self.after:
-            wreq = await _wrap_req(req, _params(a))
+            wreq = await _Params(req, form).bind(_params(a))
             wreq['resp'] = resp
-            nr = a(**wreq)
-            if nr: resp = nr
+            if nr := a(**wreq): resp = nr
         return _resp(req, resp, sig.return_annotation)
     return _f
-
-# %% #3818575c
-@patch
-def _add_ws(self:FastHTML, func, path, conn, disconn, name, middleware):
-    "Add websocket route to FastHTML app"
-    n,_,p = _route_pn(func, path, name)
-    endp = _ws_endp(func, conn, disconn)
-    route = WebSocketRoute(p, endpoint=endp, name=n, middleware=middleware)
-    route.methods = ['ws']
-    self.add_route(route)
-    return _mk_locfunc(func, p, n, self)
 
 # %% #669e76eb
 @patch
 def ws(self:FastHTML, path:str=None, conn=None, disconn=None, name=None, middleware=None):
     "Add a websocket route at `path` (defaults to the function name)"
-    def f(func=noop): return self._add_ws(func, path, conn, disconn, name=name, middleware=middleware)
+    def f(func=noop): return self.add_websocket_route(path, func, conn, disconn, name, middleware)
     return f(path) if callable(path) else f
 
 # %% #j6ete5u68fo
 @patch
 def add_websocket_route(self:FastHTML, path, func, conn=None, disconn=None, name=None, middleware=None):
     "Add a websocket route at `path` (Starlette-compatible API)"
-    return self._add_ws(func, path, conn, disconn, name=name, middleware=middleware)
+    n,_,p = _route_pn(func, path, name)
+    endp = _ws_endp(func, conn, disconn)
+    route = WebSocketRoute(p, endpoint=endp, name=n, middleware=middleware)
+    self.add_route(route)
+    return _mk_locfunc(func, p, n, self)
 
 # %% #919618c3
 def _mk_locfunc(f, p, name, app=None):
@@ -901,19 +895,18 @@ def _route_pn(func, path, name):
 def _add_route(self:FastHTML, func, path, methods, name, include_in_schema, body_wrap, host=None, before:Optional[Callable|tuple]=None):
     "Add HTTP route to FastHTML app with automatic method detection"
     n,fn,p = _route_pn(func, path, name)
+    def add(handler, verbs, default=False):
+        if isinstance(verbs, str): verbs = [verbs]
+        endp = self._endp(handler, body_wrap or self.body_wrap, before=before)
+        route = HostRoute(p, endpoint=endp, methods=verbs, name=n, include_in_schema=include_in_schema, host=host)
+        route._default_methods = default
+        self.add_route(route)
+
     if isinstance(func, type):
         assert not methods, '`methods` is not supported for class route groups; define HTTP methods as class methods instead'
         for meth in all_meths:
-            if handler := getattr(func, meth, None):
-                self._add_route(handler, p, meth, n, include_in_schema, body_wrap, host, before)
-    else:
-        default_m = not methods and fn not in all_meths
-        if not methods: methods = [fn] if fn in all_meths else ['get','post']
-        elif isinstance(methods, str): methods = [methods]
-        endp = self._endp(func, body_wrap or self.body_wrap, before=before)
-        route = HostRoute(p, endpoint=endp, methods=methods, name=n, include_in_schema=include_in_schema, host=host)
-        route._default_methods = default_m
-        self.add_route(route)
+            if handler := getattr(func, meth, None): add(handler, meth)
+    else: add(func, methods or (fn if fn in all_meths else ['get','post']), not methods and fn not in all_meths)
     return _mk_locfunc(func, p, n, self)
 
 # %% #f5cb2c2b
@@ -944,20 +937,20 @@ def serve(
     **kwargs
 ):
     "Run the app in an async server, with live reload set as the default."
-    from uvicorn import run
-    bk = inspect.currentframe().f_back
-    glb,back = bk.f_globals,bk.f_back
     if not appname:
+        caller = inspect.currentframe().f_back
+        glb,back = caller.f_globals,caller.f_back
         if glb.get('__name__')=='__main__': appname = Path(glb.get('__file__', '')).stem
-        elif back and back.f_globals.get('__name__')=='__main__': appname = inspect.getmodule(bk).__name__
-    if appname:
-        if not port: port=int(os.getenv("PORT", default=5001))
-        if not procs: procs=int(os.getenv("PROCS", default=1))
-        if procs>1 and 'FH_PROCNUM' not in os.environ: return _spawn(procs)
-        port += int(os.getenv('FH_PROCNUM', 0))
-        link = f'http://{"localhost" if host=="0.0.0.0" else host}:{port}'
-        print('Link: '+ S.light_red.bold(link))
-        run(f'{appname}:{app}', host=host, port=port, reload=reload, **kwargs)
+        elif back and back.f_globals.get('__name__')=='__main__': appname = glb.get('__name__')
+    if not appname: return
+    port = port or int(os.getenv('PORT', 5001))
+    procs = procs or int(os.getenv('PROCS', 1))
+    if procs>1 and 'FH_PROCNUM' not in os.environ: return _spawn(procs)
+    from uvicorn import run
+    port += int(os.getenv('FH_PROCNUM', 0))
+    link = f'http://{"localhost" if host=="0.0.0.0" else host}:{port}'
+    print('Link: '+ S.light_red.bold(link))
+    run(f'{appname}:{app}', host=host, port=port, reload=reload, **kwargs)
 
 # %% #91b08e9a
 def _spawn(n):
@@ -996,17 +989,12 @@ def cancel_on_disconnect(
     return splice_sig(_f, f)
 
 # %% #8121968a
-class Client:
-    "A simple httpx ASGI client that doesn't require `async`"
-    def __init__(self, app, url="http://testserver"):
-        import httpx2
-        self.cli = httpx2.AsyncClient(transport=httpx2.ASGITransport(app), base_url=url)
-
-    def _sync(self, method, url, **kwargs):
-        async def _request(): return await self.cli.request(method, url, **kwargs)
-        with from_thread.start_blocking_portal() as portal: return portal.call(_request)
-
-for o in ('get', 'post', 'delete', 'put', 'patch', 'options'): setattr(Client, o, partialmethod(Client._sync, o))
+class Client(TestClient):
+    "A Starlette TestClient with a `session` property"
+    @property
+    def session(self):
+        cookie = next((c.value for c in reversed(list(self.cookies.jar)) if c.name == self.app.session_cookie), None)
+        return self.app.decode_session(cookie)
 
 # %% #d5223a9a
 class RouteFuncs:
@@ -1050,13 +1038,13 @@ class APIRouter:
     def to_app(self, app):
         "Add routes to `app`"
         for args in self.routes: app._add_route(*args)
-        for args in self.wss: app._add_ws(*args)
+        for args in self.wss: app.add_websocket_route(*args)
 
     def ws(self, path:str=None, conn=None, disconn=None, name=None, middleware=None):
         "Add a websocket route at `path` (defaults to the function name)"
         def f(func=noop):
             p,n,wrapped = self._wrap_func(func, path, name)
-            self.wss.append((func, p, conn, disconn, n, middleware))
+            self.wss.append((p, func, conn, disconn, n, middleware))
             return wrapped
         return f(path) if callable(path) else f
 
@@ -1064,21 +1052,12 @@ class APIRouter:
 for o in all_meths: setattr(APIRouter, o, partialmethod(APIRouter.__call__, methods=o))
 
 # %% #e518de83
-def cookie(key: str, value="", max_age=None, expires=None, path="/", domain=None, secure=False, httponly=False, samesite="lax",):
-    "Create a 'set-cookie' `HttpHeader`"
-    cookie = cookies.SimpleCookie()
-    cookie[key] = value
-    if max_age is not None: cookie[key]["max-age"] = max_age
-    if expires is not None: cookie[key]["expires"] = format_datetime(expires, usegmt=True) if isinstance(expires, datetime) else expires
-    if path is not None: cookie[key]["path"] = path
-    if domain is not None: cookie[key]["domain"] = domain
-    if secure: cookie[key]["secure"] = True
-    if httponly: cookie[key]["httponly"] = True
-    if samesite is not None:
-        assert samesite.lower() in [ "strict", "lax", "none", ], "must be 'strict', 'lax' or 'none'"
-        cookie[key]["samesite"] = samesite
-    cookie_val = cookie.output(header="").strip()
-    return HttpHeader("set-cookie", cookie_val)
+@delegates(Response.set_cookie)
+def cookie(key:str, value='', *args, **kwargs):
+    "Create a `Set-Cookie` response header using Starlette's cookie options."
+    r = Response()
+    r.set_cookie(key, value, *args, **kwargs)
+    return HttpHeader('set-cookie', r.headers['set-cookie'])
 
 # %% #8816f277
 def reg_re_param(m, s):
@@ -1223,17 +1202,19 @@ def devtools_json(self:FastHTML, path=None, uuid=None):
     def devtools(): return dict(workspace=dict(root=str(path), uuid=uuid))
 
 # %% #e27908c0
-def _session_cookies(app, values):
-    signer = itsdangerous.TimestampSigner(app.secret_key)
+@patch
+def session_cookies(self:FastHTML, values):
+    "Sign the session values and return a cookie dict for HTTP requests."
+    signer = itsdangerous.TimestampSigner(self.secret_key)
     data = b64encode(dumps(values).encode())
-    return {app.session_cookie: signer.sign(data).decode()}
+    return {self.session_cookie: signer.sign(data).decode()}
 
 @patch
 def get_client(self:FastHTML, asink=False, **kw):
     "Get an httpx client with session cookies set from `**kw`"
     import httpx2
     cls = httpx2.AsyncClient if asink else httpx2.Client
-    return cls(cookies=_session_cookies(self, kw))
+    return cls(cookies=self.session_cookies(kw))
 
 # %% #c845f437
 @patch
@@ -1246,14 +1227,7 @@ def decode_session(self:FastHTML, cookie):
 # %% #49260e9b
 @patch
 def get_testclient(self:FastHTML, **kw):
-    "Get a Starlette `TestClient` with session cookies set from `**kw`"
-    from starlette.testclient import TestClient
-    
-    class FastHTMLTestClient(TestClient):
-        "A Starlette TestClient with a `session` property"
-        @property
-        def session(self):
-            cookie = next((c.value for c in reversed(list(self.cookies.jar)) if c.name == self.app.session_cookie), None)
-            return self.app.decode_session(cookie)
-
-    return FastHTMLTestClient(self, cookies=_session_cookies(self, kw))
+    "Get a `Client` with session cookies set from `**kw`"
+    cli = Client(self)
+    for name,value in self.session_cookies(kw).items(): cli.cookies.set(name, value, domain='testserver.local')
+    return cli

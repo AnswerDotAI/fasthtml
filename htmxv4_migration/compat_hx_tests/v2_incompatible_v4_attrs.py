@@ -1,6 +1,6 @@
 from fasthtml.common import *
 
-app, rt = fast_app()
+app, rt = fast_app(htmx4=False)
 
 bad = Div(
     Button("Load", hx_action="/items", hx_method="get"),

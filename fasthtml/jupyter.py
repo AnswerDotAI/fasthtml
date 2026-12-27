@@ -123,33 +123,30 @@ class JupyUviAsync(JupyUvi):
 
 # %% #a448e420
 from starlette.testclient import TestClient
-from html import escape
 
 # %% #89b8984b
 def HTMX(path="/", host='localhost', app=None, port=8000, height="auto", link=False, iframe=True, client=None):
     "An iframe which displays the HTMX application in a notebook."
-    if isinstance(height, int): height = f"{height}px"
-    scr = """{
-        let frame = this;
-        window.addEventListener('message', function(e) {
-            if (e.source !== frame.contentWindow) return; // Only proceed if the message is from this iframe
-            if (e.data.height) frame.style.height = (e.data.height+1) + 'px';
-        }, false);
-    }""" if height == "auto" else ""
-    proto = 'http' if host=='localhost' else 'https'
-    fullpath = f"{proto}://{host}:{port}{path}" if host else path
-    src = f'src="{fullpath}"'
-    if link: display(HTML(f'<a href="{fullpath}" target="_blank">Open in new tab</a>'))
+    if not (iframe or link): return
+    page = None
     if isinstance(path, (FT,tuple,Safe)):
         assert app, 'Need an app to render a component'
-        route = f'/{unqid()}'
-        res = path
-        app.get(route)(lambda: res)
-        cli = client if client is not None else TestClient(app)
-        page = cli.get(route).text
-        src = f'srcdoc="{escape(page)}"'
-    if iframe:
-        return HTML(f'<iframe {src} style="width: 100%; height: {height}; border: none;" onload="{scr}" ' + """allow="accelerometer; autoplay; camera; clipboard-read; clipboard-write; display-capture; encrypted-media; fullscreen; gamepad; geolocation; gyroscope; hid; identity-credentials-get; idle-detection; magnetometer; microphone; midi; payment; picture-in-picture; publickey-credentials-get; screen-wake-lock; serial; usb; web-share; xr-spatial-tracking"></iframe> """)
+        content,path = path,f'/{unqid()}'
+        app.get(path)(lambda: content)
+        if iframe:
+            try: page = (client or TestClient(app)).get(path).text
+            finally:
+                if not link: app.routes[:] = [r for r in app.routes if r.path!=path]
+    proto = 'http' if host=='localhost' else 'https'
+    url = f"{proto}://{host}:{port}{path}" if host else path
+    if link: display(HTML(to_xml(A('Open in new tab', href=url, target='_blank'))))
+    if not iframe: return
+    if isinstance(height, int): height = f"{height}px"
+    scr = r"""window.addEventListener('message', e => {
+        if (e.source === this.contentWindow && e.data?.height) this.style.height = (e.data.height+1) + 'px';
+    })""" if height=='auto' else None
+    allow = 'accelerometer; autoplay; camera; clipboard-read; clipboard-write; display-capture; encrypted-media; fullscreen; gamepad; geolocation; gyroscope; hid; identity-credentials-get; idle-detection; magnetometer; microphone; midi; payment; picture-in-picture; publickey-credentials-get; screen-wake-lock; serial; usb; web-share; xr-spatial-tracking'
+    return HTML(to_xml(Iframe(src=url if page is None else None, srcdoc=page, style=f'width: 100%; height: {height}; border: none;', onload=scr, allow=allow)))
 
 # %% #850155aa
 def ws_client(app, nm='', host='localhost', port=8000, ws_connect='/ws', frame=True, link=True, **kwargs):
@@ -158,8 +155,8 @@ def ws_client(app, nm='', host='localhost', port=8000, ws_connect='/ws', frame=T
     ws_attrs = dict(hx_ws_connect=ws_connect) if app.htmx4 else dict(hx_ext='ws', ws_connect=ws_connect)
     @app.get(path)
     def f(): return Div(c, id=nm or '_dest', hx_trigger='load', **ws_attrs, **kwargs)
-    if link: display(HTML(f'<a href="http://{host}:{port}{path}" target="_blank">open in browser</a>'))
-    if frame: display(HTMX(path, host=host, port=port))
+    view = HTMX(path, host=host, port=port, link=link, iframe=frame)
+    if frame: display(view)
     def send(o): asyncio.create_task(app._send(o))
     c.on(send)
     return c

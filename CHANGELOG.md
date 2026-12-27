@@ -2,6 +2,69 @@
 
 <!-- do not remove -->
 
+## 0.15.15
+
+### Breaking Changes
+
+- Make OAuth exchanges async-only and preserve routes on different hosts ([#993](https://github.com/AnswerDotAI/fasthtml/pull/993)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.14
+
+### Bug Fixes
+
+- Preserve response status when injecting toasts and clear test sessions on logout ([#992](https://github.com/AnswerDotAI/fasthtml/pull/992)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.13
+
+### New Features
+
+- Use Starlette’s cookie options and export the Stripe tutorial as a standalone script ([#991](https://github.com/AnswerDotAI/fasthtml/pull/991)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.12
+
+### Bug Fixes
+
+- Avoid closing disconnected WebSockets twice ([#990](https://github.com/AnswerDotAI/fasthtml/pull/990)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.11
+
+### Bug Fixes
+
+- Fix WebSocket forwarding, live reload and reusable table schemas ([#988](https://github.com/AnswerDotAI/fasthtml/pull/988)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.10
+
+### Bug Fixes
+
+- Prevent query parameters from mutating the original JSON body ([#987](https://github.com/AnswerDotAI/fasthtml/pull/987)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.9
+
+### New Features
+
+- Use Starlette’s test client with FastHTML sessions ([#986](https://github.com/AnswerDotAI/fasthtml/pull/986)), thanks to [@jph00](https://github.com/jph00)
+
+
+## 0.15.8
+
+### New Features
+
+- Refactor request setup, toaster injection, HTMX jupyter iframe, and Client sync; fix session dict param and use pglob in compat checker ([#984](https://github.com/AnswerDotAI/fasthtml/issues/984))
+
+
+## 0.15.7
+
+### New Features
+
+- Simplify param resolution, reuse `needs_page_shell` in toaster, and default `htmx_compat_checker` to v4 with file-wide target inference ([#983](https://github.com/AnswerDotAI/fasthtml/issues/983))
+
+
 ## 0.15.6
 
 ### Bug Fixes
@@ -13,7 +76,7 @@
 
 ### Bug Fixes
 
-- Normalize unix: URLs in proxy_websocket ([#979](https://github.com/AnswerDotAI/fasthtml/pull/979)), thanks to [@jph00](https://github.com/jph00)
+- Normalize unix: URLs in `proxy_websocket` ([#979](https://github.com/AnswerDotAI/fasthtml/pull/979)), thanks to [@jph00](https://github.com/jph00)
 
 
 ## 0.15.4

@@ -34,7 +34,7 @@ from weakref import WeakKeyDictionary
 from fastcore.net import norm_uds_url, split_uds_url
 from starlette.responses import RedirectResponse, Response, StreamingResponse
 from starlette.routing import Route, WebSocketRoute
-from starlette.websockets import WebSocketDisconnect
+from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 PROXY_METHODS = ('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS')
 
@@ -51,7 +51,7 @@ def _proxy_client(uds):
         per[uds] = client
     return client
 
-def _hname(k): return (k.encode() if isinstance(k, str) else k).lower()
+def _hname(k): return _hval(k).lower()
 def _hval(v): return v.encode() if isinstance(v, str) else v
 
 def proxy_headers(
@@ -63,10 +63,12 @@ def proxy_headers(
     drop = {b'host', b'connection', b'keep-alive', b'proxy-authenticate', b'proxy-authorization',
         b'te', b'trailer', b'transfer-encoding', b'upgrade',
         b'sec-websocket-key', b'sec-websocket-version', b'sec-websocket-extensions', b'sec-websocket-protocol', b'sec-websocket-accept'}
-    drop.update(v.strip().encode() for v in headers.get('connection', '').lower().split(','))
+    raw = headers.raw
+    for name,v in raw:
+        if name.lower()==b'connection': drop.update(s.strip() for s in v.lower().split(b','))
     drop.update(_hname(k) for k in exclude)
     if set: drop.update(_hname(k) for k in set)
-    out = [(k.lower(),v) for k,v in headers.raw if k.lower() not in drop]
+    out = [(name,v) for k,v in raw if (name:=k.lower()) not in drop]
     if set: out += [(_hname(k), _hval(v)) for k,v in set.items() if v is not None]
     return out
 
@@ -99,8 +101,7 @@ class ProxyResponse(Response):
             async with client.stream(self.request.method, url, headers=self.fwd,
                 params=self.request.url.query, content=body() if first else None) as r:
                 response = StreamingResponse(r.aiter_raw(), status_code=r.status_code)
-                replaced = {k for k,v in self.raw_headers}
-                response.raw_headers = [(k,v) for k,v in proxy_headers(r.headers) if k not in replaced] + self.raw_headers
+                response.raw_headers = proxy_headers(r.headers, exclude=(k for k,_ in self.raw_headers)) + self.raw_headers
                 await response(scope, receive, send)
         except (httpx2.ConnectError, httpx2.ConnectTimeout):
             if self.fallback is None: raise
@@ -111,6 +112,28 @@ async def _deny_ws(websocket, response, reason=''):
     if 'websocket.http.response' in websocket.scope.get('extensions', {}): return await websocket.send_denial_response(response)
     await websocket.accept()
     await websocket.close(code=1008, reason=reason)
+
+async def _relay_ws(websocket, target):
+    async def to_target():
+        while True:
+            message = await websocket.receive()
+            if message['type']=='websocket.disconnect': return
+            await target.send(message['text'] if message.get('text') is not None else message['bytes'])
+    async def to_client():
+        async for message in target:
+            if isinstance(message, str): await websocket.send_text(message)
+            else: await websocket.send_bytes(message)
+    tasks = [asyncio.create_task(to_target()), asyncio.create_task(to_client())]
+    try:
+        done,_ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done: task.result()
+    finally:
+        for task in tasks: task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if websocket.client_state == websocket.application_state == WebSocketState.CONNECTED:
+            code = target.close_code
+            if code in (None, 1005, 1006, 1015): code = 1011
+            await websocket.close(code=code, reason=target.close_reason or '')
 
 async def proxy_websocket(
     websocket, # Incoming Starlette WebSocket, not yet accepted
@@ -124,30 +147,12 @@ async def proxy_websocket(
             subprotocols=websocket.scope['subprotocols'] or None, max_size=None)
         async with (websockets.unix_connect(uds, ws_url, **kw) if uds else websockets.connect(ws_url, **kw)) as target:
             await websocket.accept(subprotocol=target.subprotocol)
-            async def to_target():
-                while True:
-                    message = await websocket.receive()
-                    if message['type']=='websocket.disconnect': return
-                    await target.send(message['text'] if 'text' in message else message['bytes'])
-            async def to_client():
-                async for message in target:
-                    if isinstance(message, str): await websocket.send_text(message)
-                    else: await websocket.send_bytes(message)
-            tasks = [asyncio.create_task(to_target()), asyncio.create_task(to_client())]
-            try:
-                done,_ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                for task in done: task.result()
-            finally:
-                for task in tasks: task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
-                if websocket.client_state.name!='DISCONNECTED':
-                    code = target.close_code if target.close_code not in (None, 1005, 1006, 1015) else 1011
-                    await websocket.close(code=code, reason=target.close_reason or '')
+            await _relay_ws(websocket, target)
     except websockets.exceptions.InvalidStatus as e:
-        if e.response.status_code < 400: raise
-        resp = Response(bytes(e.response.body), status_code=e.response.status_code,
-            media_type=e.response.headers.get('content-type'))
-        await _deny_ws(websocket, resp, f'Upstream refused connection ({e.response.status_code})')
+        r = e.response
+        if r.status_code < 400: raise
+        resp = Response(bytes(r.body), status_code=r.status_code, media_type=r.headers.get('content-type'))
+        await _deny_ws(websocket, resp, f'Upstream refused connection ({r.status_code})')
 
 async def _run_before(before, conn):
     if not before: return None

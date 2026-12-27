@@ -1,34 +1,30 @@
 from starlette.routing import WebSocketRoute
-from starlette.websockets import WebSocketDisconnect
 from fasthtml.basics import FastHTML, Script
 
 __all__ = ["FastHTMLWithLiveReload"]
 
-def LiveReloadJs(reload_attempts:int=20, reload_interval:int=1000, **kwargs):
+def LiveReloadJs(reload_attempts:int, reload_interval:int):
     src = """
     (() => {
         let attempts = 0;
         const connect = () => {
-            const socket = new WebSocket(`ws://${window.location.host}/live-reload`);
+            const socket = new WebSocket('/live-reload');
             socket.onopen = async() => {
-                const res = await fetch(window.location.href);
-                if (res.ok) { 
-                    attempts ? window.location.reload() : console.log('LiveReload connected'); 
-                }};
+                if (!attempts) return console.log('LiveReload connected');
+                if ((await fetch(window.location.href)).ok) window.location.reload();
+            };
             socket.onclose = () => {
-                !attempts++ ? connect() : setTimeout(() => { connect() }, %d);
-                if (attempts > %d) window.location.reload();
+                if (attempts++ < %(attempts)d) setTimeout(connect, %(interval)d);
+                else window.location.reload();
             }};
         connect();
     })();
     """
-    return Script(src % (reload_attempts, reload_interval))
+    return Script(src % dict(attempts=reload_attempts, interval=reload_interval))
 
 async def live_reload_ws(websocket):
     await websocket.accept()
-    try:
-        while True: await websocket.receive()
-    except WebSocketDisconnect: pass
+    while (await websocket.receive())['type'] != 'websocket.disconnect': pass
 
 class FastHTMLWithLiveReload(FastHTML):
     """
@@ -52,8 +48,8 @@ class FastHTMLWithLiveReload(FastHTML):
         Run:
             serve()
     """
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, reload_attempts=20, reload_interval=1000, **kwargs):
         # "hdrs" and "routes" can be missing, None, a list or a tuple.
-        kwargs["hdrs"] = [*(kwargs.get("hdrs") or []), LiveReloadJs(**kwargs)]
+        kwargs["hdrs"] = [*(kwargs.get("hdrs") or []), LiveReloadJs(reload_attempts, reload_interval)]
         kwargs["routes"] = [*(kwargs.get("routes") or []), WebSocketRoute("/live-reload", endpoint=live_reload_ws)]
         super().__init__(*args, **kwargs)
