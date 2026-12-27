@@ -43,29 +43,28 @@ def Svg(*args, viewBox=None, h=None, w=None, height=None, width=None, xmlns="htt
 # %% #d6981d37
 @delegates(ft_hx)
 def ft_svg(tag: str, *c, transform=None, opacity=None, clip=None, mask=None, filter=None,
-    vector_effect=None, pointer_events=None, **kwargs):
+    vector_effect=None, pointer_events=None, fill=None, stroke=None, stroke_width=None, **kwargs):
     "Create a standard `FT` element with some SVG-specific attrs"
     return ft_hx(tag, *c, transform=transform, opacity=opacity, clip=clip, mask=mask, filter=filter,
-        vector_effect=vector_effect, pointer_events=pointer_events, **kwargs)
+        vector_effect=vector_effect, pointer_events=pointer_events, fill=fill, stroke=stroke, stroke_width=stroke_width, **kwargs)
 
 # %% #6a790727
 @delegates(ft_svg)
-def Rect(width, height, x=0, y=0, fill=None, stroke=None, stroke_width=None, rx=None, ry=None, **kwargs):
+def Rect(width, height, x=0, y=0, *, rx=None, ry=None, **kwargs):
     "A standard SVG `rect` element"
-    return ft_svg('rect', width=width, height=height, x=x, y=y, fill=fill,
-        stroke=stroke, stroke_width=stroke_width, rx=rx, ry=ry, **kwargs)
+    return ft_svg('rect', width=width, height=height, x=x, y=y, rx=rx, ry=ry, **kwargs)
 
 # %% #664cf47b
 @delegates(ft_svg)
-def Circle(r, cx=0, cy=0, fill=None, stroke=None, stroke_width=None, **kwargs):
+def Circle(r, cx=0, cy=0, **kwargs):
     "A standard SVG `circle` element"
-    return ft_svg('circle', r=r, cx=cx, cy=cy, fill=fill, stroke=stroke, stroke_width=stroke_width, **kwargs)
+    return ft_svg('circle', r=r, cx=cx, cy=cy, **kwargs)
 
 # %% #4efb1eab
 @delegates(ft_svg)
-def Ellipse(rx, ry, cx=0, cy=0, fill=None, stroke=None, stroke_width=None, **kwargs):
+def Ellipse(rx, ry, cx=0, cy=0, **kwargs):
     "A standard SVG `ellipse` element"
-    return ft_svg('ellipse', rx=rx, ry=ry, cx=cx, cy=cy, fill=fill, stroke=stroke, stroke_width=stroke_width, **kwargs)
+    return ft_svg('ellipse', rx=rx, ry=ry, cx=cx, cy=cy, **kwargs)
 
 # %% #222d5379
 def transformd(translate=None, scale=None, rotate=None, skewX=None, skewY=None, matrix=None):
@@ -88,24 +87,24 @@ def Line(x1, y1, x2=0, y2=0, stroke=None, w=None, stroke_width=None, **kwargs):
 
 # %% #1cc19b39
 @delegates(ft_svg)
-def Polyline(*args, points=None, fill=None, stroke=None, stroke_width=None, **kwargs):
+def Polyline(*args, points=None, **kwargs):
     "A standard SVG `polyline` element"
     if points is None: points = ' '.join(f"{x},{y}" for x, y in args)
-    return ft_svg('polyline', points=points, fill=fill, stroke=stroke, stroke_width=stroke_width, **kwargs)
+    return ft_svg('polyline', points=points, **kwargs)
 
 # %% #085cef57
 @delegates(ft_svg)
-def Polygon(*args, points=None, fill=None, stroke=None, stroke_width=None, **kwargs):
+def Polygon(*args, points=None, **kwargs):
     "A standard SVG `polygon` element"
     if points is None: points = ' '.join(f"{x},{y}" for x, y in args)
-    return ft_svg('polygon', points=points, fill=fill, stroke=stroke, stroke_width=stroke_width, **kwargs)
+    return ft_svg('polygon', points=points, **kwargs)
 
 # %% #d009943a
 @delegates(ft_svg)
-def Text(*args, x=0, y=0, font_family=None, font_size=None, fill=None, text_anchor=None,
+def Text(*args, x=0, y=0, font_family=None, font_size=None, text_anchor=None,
     dominant_baseline=None, font_weight=None, font_style=None, text_decoration=None, **kwargs):
     "A standard SVG `text` element"
-    return ft_svg('text', *args, x=x, y=y, font_family=font_family, font_size=font_size, fill=fill,
+    return ft_svg('text', *args, x=x, y=y, font_family=font_family, font_size=font_size,
         text_anchor=text_anchor, dominant_baseline=dominant_baseline, font_weight=font_weight,
         font_style=font_style, text_decoration=text_decoration, **kwargs)
 
@@ -158,9 +157,9 @@ class PathFT(FT):
 
 # %% #a02224c2
 @delegates(ft_svg)
-def Path(d='', fill=None, stroke=None, stroke_width=None, **kwargs):
+def Path(d='', **kwargs):
     "Create a standard `path` SVG element. This is a special object"
-    return ft_svg('path', d=d, fill=fill, stroke=stroke, stroke_width=stroke_width, ft_cls=PathFT, **kwargs)
+    return ft_svg('path', d=d, ft_cls=PathFT, **kwargs)
 
 # %% #454fdced
 svg_inb = dict(hx_select="svg>*")

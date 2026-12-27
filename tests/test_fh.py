@@ -13,7 +13,7 @@ from starlette.responses import StreamingResponse
 def test_reuse_table_schema():
     tables = dict(notes=dict(id=int, text=str, pk='id', render=lambda n: P(n.text)))
     for _ in range(2):
-        _,_,notes,Note = fast_app(':memory:', tbls=tables)
+        _,_,notes,Note = fast_app(':memory:', tbls=tables, max_part_size=1024)
         assert Note(text='hello').__ft__()[0] == 'hello'
 
 def test_live_reload_disconnect():
