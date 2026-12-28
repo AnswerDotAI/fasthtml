@@ -80,6 +80,7 @@ from base64 import b64encode,b64decode
 
 from .starlette import *
 from starlette.testclient import TestClient
+from starlette.datastructures import MutableHeaders
 from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import parse_options_header
 
@@ -495,15 +496,18 @@ def needs_page_shell(req, resp=()):
     return 'hx-request' not in req.headers or 'hx-history-restore-request' in req.headers
 
 # %% #358badec
-def _part_resp(req, resp):
+def _part_resp(req, resp, hdrs=None):
     "Partition response into HTTP headers, background tasks, and content"
     if isinstance(resp, Response): return resp,{}
     resp = flat_tuple(resp)
     resp = resp + tuple(getattr(req, 'injects', ()))
     http_hdrs,resp = partition(resp, risinstance(HttpHeader))
     tasks,resp = partition(resp, risinstance(BackgroundTask))
-    kw = {"headers": {"vary": "HX-Request, HX-History-Restore-Request"}}
-    if http_hdrs: kw['headers'] |= {o.k:str(o.v) for o in http_hdrs}
+    hdrs = [*(hdrs or {}).items(), ("vary", "HX-Request, HX-History-Restore-Request"), *((o.k,str(o.v)) for o in http_hdrs)]
+    cks,hdrs = partition(hdrs, lambda o: o[0].lower()=='set-cookie')
+    kw = {"headers": dict(hdrs)}
+    if cks: kw['headers'] = MutableHeaders(kw['headers'])
+    for k,v in cks: kw['headers'].append(k, v)
     if tasks: kw['background'] = BackgroundTasks(tasks)
     return (resp[0] if len(resp)==1 else tuple(resp)),kw
 
@@ -1170,12 +1174,11 @@ class FtResponse:
         self.cls,self.media_type,self.background = cls,media_type,background
 
     def __response__(self, req):
-        resp,kw = _part_resp(req, self.content)
+        resp,kw = _part_resp(req, self.content, self.headers)
         cts = _xt_cts(req, resp)
         tasks,httphdrs = kw.get('background'),kw.get('headers')
         if not tasks: tasks = self.background
-        headers = {**(self.headers or {}), **httphdrs}
-        return self.cls(cts, status_code=self.status_code, headers=headers, media_type=self.media_type, background=tasks)
+        return self.cls(cts, status_code=self.status_code, headers=httphdrs, media_type=self.media_type, background=tasks)
 
 # %% #9dc1025e
 def unqid(seeded=False):
