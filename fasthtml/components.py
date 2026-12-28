@@ -226,8 +226,21 @@ def _fill_input(attr, val):
 
 def _select_options(options, val):
     values = val if isinstance(val, list) else [val]
-    for opt in options:
-        if not isinstance(opt, FT) or opt.tag!='option': continue
+    # Collect every <option>, including those nested inside <optgroup> or other
+    # containers, in document order, so selection/clearing applies to all of them.
+    opts = []
+    def collect(elems):
+        if isinstance(elems, (list, tuple)):
+            for e in elems: collect(e)
+        elif isinstance(elems, FT):
+            if getattr(elems, 'tag', None) == 'option':
+                opts.append(elems)
+            else:
+                try: tag, cs, attr = elems.list
+                except Exception: return
+                if isinstance(cs, (list, tuple)): collect(cs)
+    collect(options)
+    for opt in opts:
         if opt.get('value') in values:
             opt.selected = '1'
             if not isinstance(val, list): values = ()
