@@ -200,7 +200,11 @@ def _is_body(anno): return issubclass(anno, (dict,ns)) or hasattr(anno,'__from_r
 # %% #ffdde66f
 def _formitem(form, k):
     "Return item `k`, accepting hyphens for underscores and unwrapping single-item form lists"
-    if k not in form: k = {o.replace('-', '_'):o for o in form}.get(k, k)
+    if k not in form and '_' in k:
+        found = k
+        for o in form:
+            if o.replace('-', '_') == k: found = o
+        k = found
     if isinstance(form, dict): return form.get(k)
     o = form.getlist(k)
     return o[0] if len(o) == 1 else o if o else None
