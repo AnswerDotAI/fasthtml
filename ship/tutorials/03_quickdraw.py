@@ -20,7 +20,7 @@ async def add_room(r:Room):
     return rooms.insert(r)
 
 @rt
-async def room(id:int):
+def room(id:int):
     r = rooms[id]
     canvas = Canvas(id="canvas", width="800", height="600")
     color_picker = Input(type="color", id="color-picker", value="#3CDD8C")
@@ -52,7 +52,7 @@ async def room(id:int):
     """
     
     return Titled(f"Room: {r.name}",
-        A(Button("Leave Room"), href="/"),
+        A("Leave Room", href=index, role="button"),
         canvas,
         Div(color_picker, brush_size, save_button),
         Script(src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"),

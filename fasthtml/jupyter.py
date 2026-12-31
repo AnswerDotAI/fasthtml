@@ -15,6 +15,7 @@ from fastcore.meta import delegates
 from fastcore.net import wait_port_free
 from .common import *
 from .common import show as _show
+from .xtend import _htmx_on
 from fastcore.parallel import startthread
 try: from IPython.display import HTML,display
 except ImportError: pass
@@ -61,17 +62,15 @@ def render_ft(**kw):
 
 # %% #1daaa0e1
 def htmx_config_port(port=8000):
-    display(HTML('''
-<script>
-["htmx:configRequest","htmx-config-request"].forEach(evt => document.body.addEventListener(evt, (event) => {
+    js = _htmx_on('configRequest', r'''
     const ctx = event.detail.ctx;
     const path = ctx ? ctx.request.action : event.detail.path;
     if (path.includes('://')) return;
     const full = `${location.protocol}//${location.hostname}:%s${path}`;
     if (ctx) { ctx.request.mode = "cors"; ctx.request.action = full; }
     else { htmx.config.selfRequestsOnly = false; event.detail.path = full; }
-}));
-</script>''' % port))
+''' % port)
+    display(HTML(f'<script>{js}</script>'))
 
 
 # %% #79406618

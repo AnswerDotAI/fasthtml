@@ -190,9 +190,9 @@ def HtmxResponseHeaders(**kwargs):
 
 # %% #56cc589f
 def _annotations(anno):
-    "Same as `get_annotations`, but also works on namedtuples"
-    if is_namedtuple(anno): return {o:str for o in anno._fields}
-    return get_annotations(anno)
+    "Use declared types, defaulting to strings for an untyped named tuple."
+    if d := get_annotations(anno): return d
+    return dict.fromkeys(anno._fields, str) if is_namedtuple(anno) else {}
 
 # %% #cb4ed4aa
 def _is_body(anno): return issubclass(anno, (dict,ns)) or hasattr(anno,'__from_request__') or _annotations(anno)

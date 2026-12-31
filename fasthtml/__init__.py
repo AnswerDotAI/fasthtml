@@ -1,4 +1,4 @@
-"""The fastest way to create an HTML app
+"""The fastest, simplest, easiest way to create hypermedia applications
 
 Modules:
 

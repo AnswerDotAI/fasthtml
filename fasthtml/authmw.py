@@ -1,6 +1,7 @@
 'HTTP Basic Authentication middleware and logout helper for FastHTML apps.'
 
 import base64, re
+from fastcore.aio import maybe_await
 from fasthtml.core import *
 from fasthtml.starlette import *
 from typing import Mapping
@@ -12,7 +13,7 @@ class BasicAuthMiddleware(MiddlewareBase):
     "HTTP and WebSocket Basic Auth middleware; stores authenticated user in `scope['auth']`, returning 401 (or WebSocket close 1000) on failure."
     def __init__(self,
         app, # Wrapped ASGI app
-        cb, # `cb(user, pwd)` verification predicate
+        cb, # Sync or async `cb(user, pwd)` verification predicate
         skip=None # Regex path patterns (anchored with `$`) exempt from auth
     ): self.app,self.cb,self.skip = app,cb,skip or []
 
@@ -37,19 +38,18 @@ class BasicAuthMiddleware(MiddlewareBase):
             decoded = base64.b64decode(credentials).decode("ascii")
         except ValueError: raise AuthenticationError('Invalid credentials')
         user, _, pwd = decoded.partition(":")
-        if self.cb(user,pwd): return user
+        if await maybe_await(self.cb(user, pwd)): return user
 
 def user_pwd_auth(
-    lookup=None, # `lookup(user, pwd)` callable, or username->password mapping
+    lookup, # Username-to-password mapping or `lookup(user, pwd)` verifier (sync or async)
     skip=None, # Regex path patterns (anchored with `$`) exempt from auth
-    **kwargs # Additional `user=password` pairs (merged with mapping `lookup`)
 ):
-    "Return a Starlette `Middleware(BasicAuthMiddleware, ...)` using `hmac.compare_digest` for mapping/kwarg lookups; rejects empty credentials and `'logout'`."
-    if isinstance(lookup,Mapping): kwargs = lookup | kwargs
-    def cb(u,p):
-        if u=='logout' or not u or not p: return
-        if callable(lookup): return lookup(u,p)
-        return compare_digest(kwargs.get(u,'').encode("utf-8"), p.encode("utf-8"))
+    "Return Basic Auth middleware. Reject empty credentials and the username `logout` before checking the password."
+    if isinstance(lookup, Mapping): lookup = dict(lookup)
+    def cb(user, pwd):
+        if not user or user=='logout' or not pwd: return
+        if callable(lookup): return lookup(user, pwd)
+        return compare_digest(lookup.get(user, '').encode(), pwd.encode())
     return Middleware(BasicAuthMiddleware, cb=cb, skip=skip)
 
 def basic_logout(request):

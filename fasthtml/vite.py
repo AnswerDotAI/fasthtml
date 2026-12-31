@@ -13,8 +13,9 @@ add_vite(app, directory='.')
 
 __all__ = ['vite_headers', 'add_vite']
 
-import asyncio, json, subprocess
+import json, subprocess
 from pathlib import Path
+from fastcore.aio import aproc
 from fastcore.net import wait_port_async
 from .components import Link, Script
 from .core import FastHTML, StaticImmutable
@@ -26,22 +27,35 @@ def vite_headers(
 ):
     "Read a Vite manifest and return its stylesheets, entry script, and module preloads."
     manifest = json.loads((Path(outdir)/'.vite/manifest.json').read_text())
-    def _imported(name, seen):
+    seen = {entry}
+    def _imported(name):
         for imp in manifest[name].get('imports', []):
             if imp in seen: continue
             seen.add(imp)
-            yield from _imported(imp, seen)
+            yield from _imported(imp)
             yield manifest[imp]
 
     def _url(path): return f"{base.rstrip('/')}/{path.lstrip('/')}"
     entry_chunk = manifest[entry]
-    imported = list(_imported(entry, {entry}))
-    css = dict.fromkeys([*entry_chunk.get('css', []), *(c for chunk in imported for c in chunk.get('css', []))])
+    imported = list(_imported(entry))
+    css = dict.fromkeys(p for chunk in [entry_chunk, *imported] for p in chunk.get('css', ()))
     return [
         *(Link(rel='stylesheet', href=_url(p)) for p in css),
         Script(type='module', src=_url(entry_chunk['file'])),
         *(Link(rel='modulepreload', href=_url(chunk['file'])) for chunk in imported),
     ]
+
+def _add_vite_dev(app, pwd, base, entry, port):
+    host = '127.0.0.1'
+    url = f'http://{host}:{port}{base}'
+    previous = app.router.lifespan_context
+    async def lifespan(app):
+        async with aproc('vp', 'dev', '--host', host, '--port', str(port), '--strictPort',
+                         '--base', f'{base}/', '--logLevel', 'warn', cwd=pwd) as proc:
+            await wait_port_async(port, host=host, proc=proc, max_wait=10)
+            app.hdrs[0:0] = [Script(type='module', src=f'{url}/{path}') for path in ('@vite/client', entry)]
+            async with previous(app) as state: yield state
+    app.set_lifespan(lifespan)
 
 def add_vite(
     app:FastHTML, # FastHTML application to configure
@@ -54,27 +68,11 @@ def add_vite(
 ):
     "Configure a FastHTML app to serve Vite+ assets or own a localhost `vp dev` server."
     pwd = Path(directory).resolve()/dirname
-    if dev:
-        url = f'http://127.0.0.1:{port}/{dirname}'
-        previous = app.router.lifespan_context
-        async def lifespan(app):
-            proc = await asyncio.create_subprocess_exec(
-                'vp', 'dev', '--host', '127.0.0.1', '--port', str(port), '--strictPort',
-                '--base', f'/{dirname}/', '--logLevel', 'warn', cwd=pwd)
-            try:
-                async with asyncio.timeout(10):
-                    await wait_port_async(port, host='127.0.0.1', proc=proc)
-                app.hdrs[0:0] = [Script(type='module', src=f'{url}/@vite/client'),
-                    Script(type='module', src=f'{url}/src/{entry_file}')]
-                async with previous(app) as state: yield state
-            finally:
-                if proc.returncode is None: proc.terminate()
-                await proc.wait()
-        app.set_lifespan(lifespan)
-        return
+    base,entry = f'/{dirname}',f'src/{entry_file}'
+    if dev: return _add_vite_dev(app, pwd, base, entry, port)
     outdir = pwd/'dist'
-    app.mount(f'/{dirname}', app=StaticImmutable(directory=outdir, check_dir=False), name=dirname)
+    app.mount(base, app=StaticImmutable(directory=outdir, check_dir=False), name=dirname)
     @app.startup
     def _():
         if build: subprocess.run(['vp', 'run', 'build'], cwd=pwd, check=True)
-        app.hdrs[0:0] = vite_headers(outdir, entry=f'src/{entry_file}', base=f'/{dirname}/')
+        app.hdrs[0:0] = vite_headers(outdir, entry=entry, base=base)
