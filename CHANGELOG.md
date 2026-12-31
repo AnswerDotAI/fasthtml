@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.15.17
+
+### Breaking Changes
+
+- Await Basic Auth verifiers and accept credentials as a mapping or callable ([#998](https://github.com/AnswerDotAI/fasthtml/pull/998)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.15.16
 
 ### Breaking Changes
