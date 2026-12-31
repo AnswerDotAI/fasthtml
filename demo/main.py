@@ -6,7 +6,7 @@ def render(item:'Todo'):
     dellink = AX('Delete', hx_post=rm.to(id=item.id), target_id=id, hx_swap='delete')
     return Li(item.task, dellink, id=id)
 
-auth = user_pwd_auth(user='s3kret', skip=[r'/favicon\.ico', r'/static/.*', r'.*\.css'])
+auth = user_pwd_auth({'user': 's3kret'}, skip=[r'/favicon\.ico', r'/static/.*', r'.*\.css'])
 app,rt,todos,Todo = fast_app(
     'data/tbl.db', middleware=[auth], render=render,
     id=int, task=str, pk='id')

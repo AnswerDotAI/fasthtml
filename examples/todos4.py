@@ -11,7 +11,7 @@ id_curr = 'current-todo'
 def tid(id): return f'todo-{id}'
 
 css = Style(':root { --pico-font-size: 100%; }')
-auth = user_pwd_auth(user='s3kret', skip=[r'/favicon\.ico', r'/static/.*', r'.*\.css'])
+auth = user_pwd_auth({'user': 's3kret'}, skip=[r'/favicon\.ico', r'/static/.*', r'.*\.css'])
 app = FastHTML(hdrs=(picolink, css), middleware=[auth])
 rt = app.route
 

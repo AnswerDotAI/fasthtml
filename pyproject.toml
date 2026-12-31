@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "python-fasthtml"
-description = "The fastest way to create an HTML app"
+description = "The fastest, simplest, easiest way to create hypermedia applications"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -48,7 +48,6 @@ math = "dollars"
 title = "python-fasthtml"
 site-url = "https://www.fastht.ml/docs"
 favicon = "favicon.ico"
-description = "The fastest way to create an HTML app"
 open-graph = true
 toc = true
 css = "styles.css"

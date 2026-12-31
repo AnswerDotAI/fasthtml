@@ -20,11 +20,8 @@ async def add_room(r:Room):
     return rooms.insert(r)
 
 @rt
-async def room(id:int):
+def room(id:int):
     r = rooms[id]
-    return Titled(
-        f"Room: {r.name}",
-        H1(f"Welcome to {r.name}"),
-        A(Button("Leave Room"), href="/"))
+    return Titled(f"Room: {r.name}", A("Leave Room", href=index, role="button"))
 
 serve()

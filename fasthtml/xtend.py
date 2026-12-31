@@ -165,11 +165,15 @@ def run_js(js, id=None, **kw):
     return Append('body', Script(js.format(**kw), id=id))
 
 # %% #365f57a8
+def _htmx_events(name):
+    return r'new Set(["htmx:%s","htmx-%s".replaceAll("-", window.htmx?.config?.metaCharacter || ":")])' % (to_camel(name), to_kebab(name))
+
+def _htmx_on(eventname, code):
+    return '%s.forEach(evt => document.body.addEventListener(evt, function(event) { %s }))' % (_htmx_events(eventname), code)
+
 def HtmxOn(eventname:str, code:str):
-    "Run `code` on htmx event `eventname`; both the v2 (`htmx:camelCase`) and v4 (`htmx-dash-case`) spellings are bound, and only the loaded version's fires"
-    return Script('''domReadyExecute(function() {
-["htmx:%s","htmx-%s"].forEach(evt => document.body.addEventListener(evt, function(event) { %s }))
-})''' % (to_camel(eventname), to_kebab(eventname), code))
+    "Run `code` on an HTMX event using v2 camel case or the configured v4 separator."
+    return Script('domReadyExecute(function() { %s })' % _htmx_on(eventname, code))
 
 # %% #39f20784
 def jsd(org, repo, root, path, prov='gh', typ='script', ver=None, esm=False, **kwargs)->FT:
@@ -255,12 +259,15 @@ function addSid(url, sid) {
     u.searchParams.set('sid', sid);
     return u.pathname + u.search;
 }
-                 
-const mc = htmx.config?.metaCharacter || ':';
 
-htmx.on("htmx:configRequest",  (e) => { const sid = sessionStorage.getItem("sid"); if (sid) e.detail.path = addSid(e.detail.path, sid); }); // htmx v2
-htmx.on(`htmx${mc}config${mc}request`, (e) => { const sid = sessionStorage.getItem("sid"); if (sid) e.detail.ctx.request.action = addSid(e.detail.ctx.request.action, sid); }); // htmx v4
-""")
+%s.forEach(evt => htmx.on(evt, e => {
+    const sid = sessionStorage.getItem("sid");
+    if (!sid) return;
+    const req = e.detail.ctx?.request;
+    if (req) req.action = addSid(req.action, sid);
+    else e.detail.path = addSid(e.detail.path, sid);
+}));
+""" % _htmx_events("configRequest"))
 
 # %% #579e1f33
 def with_sid(app, dest, path='/'):

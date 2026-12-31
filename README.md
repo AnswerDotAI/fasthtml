@@ -1,6 +1,6 @@
 # FastHTML
 
-The fastest, most powerful way to create an HTML app
+The fastest, simplest, easiest way to create hypermedia applications
 
 Welcome to the official FastHTML documentation.
 
