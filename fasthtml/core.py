@@ -815,10 +815,33 @@ class HostRoute(Route):
 def add_route(self:FastHTML, route):
     "Add or replace a route in the FastHTML app"
     def key(r): return r.path, r.name, getattr(r, 'host', None), getattr(r, 'methods', type(r))
-    k = key(route)
-    self.router.routes = [r for r in self.router.routes if key(r)!=k] + [route]
+    if getattr(route, 'methods', None) is None:
+        k = key(route)
+        self.router.routes = [r for r in self.router.routes if key(r)!=k] + [route]
+        self.router.routes.sort(key=lambda r: not getattr(r, 'host', None))
+        return
+    route.methods = {m.upper() for m in listify(route.methods)}
+    host,default = getattr(route, 'host', None),getattr(route, '_default_methods', False)
+    def _same(r): return r.path==route.path and getattr(r, 'host', None)==host and getattr(r, 'methods', None) is not None
+    if default:
+        claimed = set().union(*(r.methods for r in self.router.routes if _same(r) and not getattr(r, '_default_methods', False)))
+        if (rem := route.methods - claimed): route.methods = rem
+    self.router.routes = [r for r in self.router.routes if not
+        (_same(r) and r.name == route.name and
+            (set(r.methods) == route.methods or (default and getattr(r, '_default_methods', False))))]
+    kept = []
+    for r in self.router.routes:
+        if _same(r):
+            if not default and getattr(r, '_default_methods', False) and (route.methods & set(r.methods)):
+                r.methods = set(r.methods) - route.methods
+                if not r.methods:
+                    warn(f"Route {r.name!r} on {r.path!r} is completely shadowed by {route.name!r}")
+                    continue
+            elif (ov := sorted(route.methods & set(r.methods))):
+                warn(f"Route {route.name!r} on {route.path!r} overlaps {ov} with existing route {r.name!r}")
+        kept.append(r)
+    self.router.routes = kept + [route]
     self.router.routes.sort(key=lambda r: not getattr(r, 'host', None))
-
 
 # %% #246bd8d1
 all_meths = 'get post put delete patch head trace options'.split()
@@ -902,16 +925,18 @@ def _route_pn(func, path, name):
 def _add_route(self:FastHTML, func, path, methods, name, include_in_schema, body_wrap, host=None, before:Optional[Callable|tuple]=None):
     "Add HTTP route to FastHTML app with automatic method detection"
     n,fn,p = _route_pn(func, path, name)
-    def add(handler, verbs):
+    def add(handler, verbs, default=False):
         if isinstance(verbs, str): verbs = [verbs]
         endp = self._endp(handler, body_wrap or self.body_wrap, before=before)
-        self.add_route(HostRoute(p, endpoint=endp, methods=verbs, name=n, include_in_schema=include_in_schema, host=host))
+        route = HostRoute(p, endpoint=endp, methods=verbs, name=n, include_in_schema=include_in_schema, host=host)
+        route._default_methods = default
+        self.add_route(route)
 
     if isinstance(func, type):
         assert not methods, '`methods` is not supported for class route groups; define HTTP methods as class methods instead'
         for meth in all_meths:
             if handler := getattr(func, meth, None): add(handler, meth)
-    else: add(func, methods or (fn if fn in all_meths else ['get','post']))
+    else: add(func, methods or (fn if fn in all_meths else ['get','post']), not methods and fn not in all_meths)
     return _mk_locfunc(func, p, n, self)
 
 # %% #f5cb2c2b
